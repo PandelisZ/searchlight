@@ -1,0 +1,4 @@
+interface:
+  display_name: "Searchlight Releases"
+  short_description: "Write Searchlight updates and publish new Mac releases"
+  default_prompt: "Use $searchlight-release to review Searchlight changes and draft the next changelog entry."

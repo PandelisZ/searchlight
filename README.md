@@ -6,7 +6,7 @@
 
 A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpui). Open recent apps, jump into Codex and Claude Code threads, and find files and artifacts from past conversations.
 
-[Website and download](https://pandelisz.github.io/searchlight/) · [Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Find files](#find-files-and-artifacts) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
+[Website and download](https://pandelisz.github.io/searchlight/) · [Changelog](https://pandelisz.github.io/searchlight/changelog/) · [Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Find files](#find-files-and-artifacts) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
 
 ![Searchlight with recent apps first, dots next to running apps and Switch selected for ChatGPT](assets/screenshots/launcher.webp)
 

@@ -87,7 +87,7 @@ copy.addEventListener('click', async () => {
 const navLinks = document.querySelectorAll('nav a');
 function updateNav() {
   navLinks.forEach(link => {
-    if (link.hash === location.hash) link.setAttribute('aria-current', 'location');
+    if (link.hash && link.hash === location.hash) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   });
 }

@@ -1,0 +1,55 @@
+.journal .sky {
+  height: 510px;
+  background-image: linear-gradient(to top,#03070d 1%,#03070d1a 33%,transparent 60%),
+    radial-gradient(ellipse 40% 42% at 50% 53%,#030e20b8,transparent),url(../dawn.webp);
+  background-size: 100% 100%,100% 100%,100% auto;
+  background-position: center,center,center 53%;
+}
+.masthead { text-align: center; padding: 85px 0 120px }
+.masthead h1 { font-size: clamp(54px,7vw,96px); margin: 0; letter-spacing: -.055em }
+.masthead p { color: #e2eeff; font-size: 21px; letter-spacing: -.024em; margin: 10px 0 25px }
+.feed { padding: 9px 17px; font-size: 14px; font-weight: 550; background-color: #09183199 }
+.feed:hover { background-color: #18293b }
+.entries { width: min(910px,88%); margin: auto; padding-bottom: 55px }
+article {
+  display: grid; grid-template-columns: 205px minmax(0,1fr);
+  gap: 34px; padding: 52px 0; scroll-margin-top: 14px;
+}
+article + article { border-top: var(--line) }
+article h2 { font-size: clamp(25px,2.6vw,36px); letter-spacing: -.04em; line-height: 1.15; text-wrap: pretty }
+article h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px }
+.meta { padding-top: 4px; line-height: 1.6 }
+.version { font-size: 19px; font-weight: 600; letter-spacing: -.025em }
+.latest {
+  vertical-align: 2px; display: inline-flex; align-items: center; gap: 6px;
+  color: #a4f8d8; font-size: 12px; font-weight: 600; margin-left: 12px;
+  border-radius: 30px; padding: 2px 10px; background: #56efb315; border: 1px solid #56efb338;
+}
+.latest::before { content: ""; background: #70ffbe; height: 6px; width: 6px; border-radius: 50% }
+time { display: block; color: var(--dim); font-size: 15px; margin-top: 5px }
+article p, article li { font-size: 17px; line-height: 1.6; letter-spacing: -.01em }
+article p { color: #cbd6e6; margin: 15px 0 0 }
+article ul { padding-left: 20px; color: var(--dim); margin-top: 16px }
+article li + li { margin-top: 8px }
+article li::marker { color: #819ab4 }
+article code { font: .86em ui-monospace,monospace; color: #e1f0ff; background: #192636; padding: 2px 5px; border-radius: 5px }
+article .notes { display: inline-flex; gap: 7px; margin-top: 19px; color: #b7deff; font-weight: 500; font-size: 15px }
+.notes:hover { color: white }
+@media (max-width: 940px) {
+  .journal .sky { background-size: 100% 100%,100% 100%,auto 100% }
+}
+@media (max-width: 760px) {
+  .journal .sky { height: 438px; background-position: center,center,center bottom; background-size: 100% 100%,100% 100%,130% 100% }
+  .masthead { padding: 62px 0 92px }
+  .masthead h1 { font-size: min(14.5vw,78px) }
+  .masthead p { font-size: 17px; margin-top: 9px }
+  .entries { width: 87% }
+  article { display: block; padding: 34px 0 }
+  .meta { display: flex; align-items: center; margin-bottom: 13px }
+  .version { font-size: 16px }
+  time { margin: 0 0 0 auto; font-size: 13px }
+  article p, article li { font-size: 16px }
+}
+@media (max-width: 380px) {
+  .journal .github { font-size: 12px; gap: 5px; padding: 8px 10px }
+}

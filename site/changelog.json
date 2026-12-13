@@ -1,0 +1,100 @@
+[
+  {
+    "version": "0.6.0",
+    "date": "2026-12-13",
+    "title": "Find files by what’s inside",
+    "summary": "Remember a phrase but forgot the filename? Searchlight can now find words inside local files from your Codex and Claude history, even if you mistype them.",
+    "changes": [
+      "Press ⌘F to search across files, or select a thread first to narrow the results. Try `content waterfrnot` to find “waterfront”.",
+      "Look for “In file” beside matches from code, notes, searchable PDFs, Office documents and local sources of Claude artifacts.",
+      "The index stays in memory on your Mac. Turn off “Search inside local files” in Settings to keep filename search alone."
+    ]
+  },
+  {
+    "version": "0.5.1",
+    "date": "2026-12-13",
+    "title": "A home in the menu bar",
+    "summary": "Click the magnifying glass with a star to open Searchlight, change Settings or quit. Your Dock and ⌘Tab switcher stay clear.",
+    "changes": [
+      "If another app takes your shortcut, you can still reopen Searchlight from the menu bar and choose a different one."
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-13",
+    "title": "Give your apps shorter names",
+    "summary": "Right-click an app or press ⌘Return and choose Set Alias. Type `ff` for Firefox, or give it several aliases separated by commas. Exact aliases come first.",
+    "changes": [
+      "The same menu lets you switch to an app, reveal it in Finder or copy its path."
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-12-13",
+    "title": "Ready when you sign in",
+    "summary": "Enable Open at login in Settings to start Searchlight automatically. If macOS needs your approval, the switch takes you to Login Items."
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-13",
+    "title": "Files and artifacts from past conversations",
+    "summary": "Press ⌘F to browse attachments, edited files, generated images and published Claude artifacts. Search by filename, folder, project or thread title.",
+    "changes": [
+      "Return reveals a file in Finder or opens a published artifact. ⌘Return takes you back to the original thread when a desktop link is available."
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-13",
+    "title": "Jump between running threads",
+    "summary": "Press Tab to see active Codex and Claude Code threads together. Type a project name to filter, then press Return to jump in. Tab again restores your previous search.",
+    "changes": [
+      "Text switches between light and dark to stay readable over the glass, without screen recording permission."
+    ]
+  },
+  {
+    "version": "0.2.3",
+    "date": "2026-12-13",
+    "title": "Recent and running apps first",
+    "summary": "Your five most recent apps appear at the top, followed by other running apps. A dot marks what’s open. Start typing to rank results by match quality."
+  },
+  {
+    "version": "0.2.2",
+    "date": "2026-12-13",
+    "title": "Familiar Mac editing shortcuts",
+    "summary": "Use ⌥⌫ to delete a word and ⌘⌫ to clear back to the start. Select by word, undo with ⌘Z and redo with ⇧⌘Z.",
+    "changes": [
+      "The selection has a softer glass highlight with a subtle prismatic rim."
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-13",
+    "title": "A softer backdrop",
+    "summary": "A frosted center softens the windows behind search results and fades to clear glass at the edges."
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-13",
+    "title": "Native glass for macOS Tahoe",
+    "summary": "The launcher and Settings use Apple’s Clear glass material and adapt to system appearance. Searchlight now requires macOS 26 or later."
+  },
+  {
+    "version": "0.1.2",
+    "date": "2026-12-13",
+    "title": "A full-size app icon",
+    "summary": "A native macOS icon catalog fixed the extra frame around the Searchlight icon."
+  },
+  {
+    "version": "0.1.1",
+    "date": "2026-12-13",
+    "title": "A clearer agent search indicator",
+    "summary": "A badge shows when agent search is active. Searchlight also began bundling SQLite for compatibility with older macOS SDKs."
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-13",
+    "title": "Meet Searchlight",
+    "summary": "The first public release brought apps, recent launches, Codex projects and threads, and local Claude Code folders into one keyboard launcher built with Rust and GPUI."
+  }
+]

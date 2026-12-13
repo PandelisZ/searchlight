@@ -7,6 +7,7 @@ on:
       - 'assets/screenshots/**'
       - 'assets/social-preview.png'
       - 'scripts/site.sh'
+      - 'scripts/changelog.py'
       - '.github/workflows/pages.yml'
   release:
     types: [published]
@@ -52,7 +53,9 @@ jobs:
           set -euo pipefail
           release=$(gh release view --json tagName,assets)
           tag=$(jq -r .tagName <<< "$release")
-          scripts/site.sh "$tag"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$RUNNER_TEMP/published"
+          scripts/site.sh "$tag" --published "$RUNNER_TEMP/published"
           jq -e --arg filename "Searchlight-${tag#v}-arm64.zip" 'any(.assets[]; .name == $filename)' <<< "$release"
       - uses: actions/upload-pages-artifact@v5
         with:

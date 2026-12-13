@@ -44,7 +44,7 @@ header,footer {
 header { padding-top: 26px; justify-content: space-between }
 .brand { display: flex; align-items: center; gap: 7px; font-size: 21px; font-weight: 650; letter-spacing: -.045em }
 .brand img { margin-left: -4px }
-nav { display: flex; gap: 38px; position: absolute; left: 50%; transform: translateX(-50%) }
+nav { display: flex; gap: 30px; position: absolute; left: 50%; transform: translateX(-50%) }
 nav a, footer a:not(.brand) { color: #d2d9e4; transition: color .18s }
 nav a[aria-current] { font-weight: 700; color: white }
 nav a:hover, footer a:hover { color: white }
@@ -157,11 +157,13 @@ pre { overflow: auto; background: #03070d; padding: 16px; border-radius: 12px; f
   header { width: 94% }
   .sky { height: 790px; background-size: 100% 100%, 100% 100%, 117% 100% }
 }
-@media (max-width: 760px) {
+@media (max-width: 835px) {
   header { flex-wrap: wrap; gap: 18px; width: 90%; padding-top: 16px }
   header .brand { font-size: 19px }
   .github { font-size: 14px; padding: 8px 12px }
-  nav { position: static; transform: none; order: 1; width: 100%; justify-content: center; font-size: 14px; gap: 8vw }
+  nav { position: static; transform: none; order: 1; width: 100%; justify-content: center; font-size: 14px; gap: min(4.5vw, 28px) }
+}
+@media (max-width: 760px) {
   h1 { font-size: 15.6vw; margin: 20px 0 14px }
   .hero { padding-top: 40px }
   .hero p { font-size: clamp(17px,4.4vw,21px) }
@@ -191,6 +193,7 @@ pre { overflow: auto; background: #03070d; padding: 16px; border-radius: 12px; f
   #homebrew { padding: 56px 17px 24px }
 }
 @media (max-width: 395px) {
+  nav { gap: 3vw; font-size: clamp(11px, 3.3vw, 13px) }
   .hero { padding-inline: 10px }
   .actions a { font-size: 14px; padding: 0 11px; gap: 5px }
   .features li { display: grid; grid-template-columns: auto 1fr }
