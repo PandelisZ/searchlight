@@ -9,13 +9,18 @@ use std::{
 };
 
 pub type Snapshot = Arc<[Entry]>;
+pub struct Update {
+    pub entries: Snapshot,
+    pub complete: bool,
+}
+
 #[derive(Default)]
 pub struct Request {
     pub prefs: Prefs,
     pub extra: Vec<std::path::PathBuf>,
 }
 
-pub fn start(request: Request) -> (mpsc::Sender<Request>, async_channel::Receiver<Snapshot>) {
+pub fn start(request: Request) -> (mpsc::Sender<Request>, async_channel::Receiver<Update>) {
     worker(request, Duration::from_secs(30), |r| {
         catalog::scan(r.prefs, &r.extra)
     })
@@ -25,7 +30,7 @@ fn worker(
     mut current: Request,
     interval: Duration,
     mut scan: impl FnMut(&Request) -> Vec<Entry> + Send + 'static,
-) -> (mpsc::Sender<Request>, async_channel::Receiver<Snapshot>) {
+) -> (mpsc::Sender<Request>, async_channel::Receiver<Update>) {
     let (request, requests) = mpsc::channel();
     let (publish, updates) = async_channel::bounded(2);
     std::thread::Builder::new()
@@ -33,6 +38,7 @@ fn worker(
         .spawn(move || {
             let mut previous: Option<Snapshot> = None;
             let mut icons = HashMap::new();
+            let mut files = crate::projects::files::Index::default();
             loop {
                 let mut next = scan(&current);
                 let mut fresh = HashMap::new();
@@ -49,12 +55,16 @@ fn worker(
                 }
                 // Make the first catalog searchable before extracting uncached icons.
                 let missing = next.iter().any(|e| e.url.is_none() && e.icon.is_none());
-                if previous.is_none() && missing {
-                    let first: Snapshot = next.clone().into();
-                    if publish.send_blocking(first.clone()).is_err() {
-                        return;
-                    }
-                    previous = Some(first);
+                if previous.is_none()
+                    && missing
+                    && publish
+                        .send_blocking(Update {
+                            entries: next.clone().into(),
+                            complete: false,
+                        })
+                        .is_err()
+                {
+                    return;
                 }
                 if missing {
                     for e in &mut next {
@@ -68,9 +78,32 @@ fn worker(
                         e.icon = icons.get(&key).cloned();
                     }
                 }
+                // Deliver apps with icons before scanning local file history.
+                if previous.is_none()
+                    && current.prefs.files
+                    && current.prefs.agents
+                    && next.iter().any(|e| e.icon.is_some())
+                    && publish
+                        .send_blocking(Update {
+                            entries: next.clone().into(),
+                            complete: false,
+                        })
+                        .is_err()
+                {
+                    return;
+                }
+                if let Some(home) = std::env::home_dir() {
+                    files.append(&home, &mut next, current.prefs);
+                }
                 if previous.as_deref().is_none_or(|old| !same(old, &next)) {
                     let snapshot: Snapshot = next.into();
-                    if publish.send_blocking(snapshot.clone()).is_err() {
+                    if publish
+                        .send_blocking(Update {
+                            entries: snapshot.clone(),
+                            complete: true,
+                        })
+                        .is_err()
+                    {
                         return;
                     }
                     previous = Some(snapshot);
@@ -94,6 +127,7 @@ pub fn same(old: &[Entry], new: &[Entry]) -> bool {
                 && a.url == b.url
                 && a.name == b.name
                 && a.detail == b.detail
+                && a.resource == b.resource
                 && a.icon.is_some() == b.icon.is_some()
         })
 }
@@ -109,7 +143,7 @@ mod tests {
                 let _ = tx.send(req.prefs.codex);
                 Vec::new()
             });
-        assert!(updates.recv_blocking().unwrap().is_empty());
+        assert!(updates.recv_blocking().unwrap().entries.is_empty());
         let wait = || rx.recv_timeout(Duration::from_secs(2)).unwrap();
         assert!(wait());
         assert!(wait());

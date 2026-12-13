@@ -10,6 +10,21 @@ use std::{
     sync::Arc,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Source,
+    File,
+    Artifact,
+}
+
+#[derive(PartialEq, Eq)]
+pub struct Resource {
+    pub kind: Kind,
+    pub thread: Option<String>,
+    pub local: Option<PathBuf>,
+    pub keywords: String,
+}
+
 #[derive(Clone)]
 pub struct Entry {
     pub name: String,
@@ -17,6 +32,7 @@ pub struct Entry {
     pub detail: String,
     detail_key: String,
     pub url: Option<String>,
+    pub resource: Option<Arc<Resource>>,
     pub path: PathBuf,
     pub modified: Option<std::time::SystemTime>,
     pub icon: Option<Arc<Image>>,
@@ -30,6 +46,7 @@ impl Entry {
             detail: String::new(),
             detail_key: String::new(),
             url: None,
+            resource: None,
             modified: path.metadata().and_then(|m| m.modified()).ok(),
             name,
             path,
@@ -46,10 +63,52 @@ impl Entry {
             ..self.clone()
         }
     }
+    pub fn thread(&self) -> Option<&str> {
+        if let Some(resource) = &self.resource {
+            return resource.thread.as_deref();
+        }
+        self.url.as_deref().filter(|s| {
+            s.starts_with("codex://threads/") || s.starts_with("claude://code/continue?session=")
+        })
+    }
+    pub fn subtitle(&self, recent: bool, scoped: bool) -> String {
+        if recent {
+            return "Recent".into();
+        }
+        if scoped
+            && let Some(parent) = self
+                .resource
+                .as_ref()
+                .and_then(|r| r.local.as_deref())
+                .and_then(Path::parent)
+        {
+            let kind = self.detail.split(" · ").next().unwrap_or("File");
+            let path = parent.to_string_lossy();
+            let folder = if let Some((offset, _)) = path.char_indices().rev().nth(58) {
+                format!("…{}", &path[offset..])
+            } else {
+                path.into_owned()
+            };
+            return format!("{kind} · {folder}");
+        }
+        self.detail.clone()
+    }
+
+    pub fn open_link(link: &str) -> bool {
+        NSURL::URLWithString(&NSString::from_str(link))
+            .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
+    }
     pub fn open(&self) -> bool {
+        // References come from session records. Reveal local paths without
+        // executing scripts, launching bundles or following embedded URLs.
+        if let Some(path) = self.resource.as_ref().and_then(|r| r.local.as_ref()) {
+            return NSWorkspace::sharedWorkspace().selectFile_inFileViewerRootedAtPath(
+                Some(&NSString::from_str(&path.to_string_lossy())),
+                &NSString::from_str(""),
+            );
+        }
         if let Some(link) = &self.url {
-            return NSURL::URLWithString(&NSString::from_str(link))
-                .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url));
+            return Self::open_link(link);
         }
         NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&NSString::from_str(
             &self.path.to_string_lossy(),
@@ -125,8 +184,16 @@ pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
     entries
 }
 pub fn search(entries: &[Entry], query: &str) -> Vec<usize> {
+    rank(entries, query, false, None)
+}
+
+pub fn search_files(entries: &[Entry], query: &str, thread: Option<&str>) -> Vec<usize> {
+    rank(entries, query, true, thread)
+}
+
+fn rank(entries: &[Entry], query: &str, files_only: bool, thread: Option<&str>) -> Vec<usize> {
     let q = query.trim().to_lowercase();
-    if q.is_empty() {
+    if !files_only && q.is_empty() {
         return (0..entries.len())
             .take_while(|&i| entries[i].url.is_none())
             .collect();
@@ -134,14 +201,56 @@ pub fn search(entries: &[Entry], query: &str) -> Vec<usize> {
     let matcher = SkimMatcherV2::default();
     let (first, rest) = q.split_once(' ').unwrap_or((&q, ""));
     let scope = first.trim_end_matches([':', 's']);
-    let filtered = matches!(scope, "codex" | "claude" | "project" | "thread" | "app");
+    let file_scope = matches!(scope, "file" | "source" | "artifact" | "artefact");
+    let filtered = file_scope
+        || matches!(scope, "codex" | "claude")
+        || (!files_only && matches!(scope, "project" | "thread" | "app"));
     let term = if filtered { rest.trim() } else { &q };
+    let words: Vec<_> = term.split_whitespace().collect();
     let mut matches: Vec<_> = entries
         .iter()
         .enumerate()
         .filter_map(|(i, e)| {
             let detail = e.detail_key.as_str();
             let kind = detail.split(" · ").next().unwrap_or_default();
+            if let Some(r) = &e.resource {
+                if thread.is_some_and(|t| e.thread() != Some(t))
+                    || (filtered
+                        && !match scope {
+                            "file" => true,
+                            "source" => r.kind == Kind::Source,
+                            "artifact" | "artefact" => r.kind == Kind::Artifact,
+                            "codex" | "claude" => kind.starts_with(scope),
+                            _ => false,
+                        })
+                {
+                    return None;
+                }
+                // Match tokens across filename, folder, project and thread title.
+                // Avoid fuzzy matching long paths or flooding short app queries.
+                if !filtered && !files_only && term.len() < 3 && e.key != term {
+                    return None;
+                }
+                let named = e.key.contains(term);
+                if !named
+                    && !words
+                        .iter()
+                        .all(|w| e.key.contains(w) || detail.contains(w) || r.keywords.contains(w))
+                {
+                    return None;
+                }
+                return Some((
+                    e.key != q,
+                    e.key != term,
+                    !e.key.starts_with(term),
+                    !named,
+                    if named { 0 } else { 1100 },
+                    i,
+                ));
+            }
+            if files_only || file_scope {
+                return None;
+            }
             if filtered
                 && !(if e.url.is_none() {
                     scope == "app" || (term.is_empty() && e.key == scope)

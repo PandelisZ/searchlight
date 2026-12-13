@@ -20,7 +20,16 @@ struct ThreadView {
     loading: bool,
 }
 
+struct FilesView {
+    thread: Option<String>,
+    label: String,
+    previous: usize,
+    live: bool,
+}
+
 struct Launcher {
+    files: Option<FilesView>,
+    file_field: Entity<input::TextInput>,
     threads: Option<ThreadView>,
     other_field: Entity<input::TextInput>,
     icons: glass::Artwork,
@@ -46,6 +55,156 @@ struct Launcher {
     requests: std::sync::mpsc::Sender<index::Request>,
 }
 impl Launcher {
+    fn empty_message(&self) -> &'static str {
+        if self.files.is_some() || self.threads.is_some() {
+            if !self.prefs.agents {
+                return "Agent search is off. Press ⌘J to enable it.";
+            }
+            if !self.prefs.codex && !self.prefs.claude {
+                return "Enable Codex or Claude in Settings.";
+            }
+        }
+        if self.files.is_some() {
+            if !self.prefs.files {
+                "Enable files and artifacts in Settings."
+            } else if self.loading {
+                "Indexing file history…"
+            } else if self.query.trim().is_empty() {
+                "No files found. Press Esc to return."
+            } else {
+                "No matching files or artifacts."
+            }
+        } else if let Some(view) = &self.threads {
+            if view.loading {
+                "Checking running threads…"
+            } else if self.apps.is_empty() {
+                "No running threads. Press Tab to return to search."
+            } else {
+                "No running threads match this search."
+            }
+        } else if self.loading && self.apps.is_empty() {
+            "Indexing applications…"
+        } else if self.loading {
+            "Indexing file history…"
+        } else {
+            "No matches. Try app, project, thread or file."
+        }
+    }
+
+    fn navigation(&self, t: Theme, scoped: bool, cx: &mut Context<Self>) -> Div {
+        let live = self.threads.is_some();
+        let row = div().flex().items_center().gap_4();
+        let button = |id: &'static str| {
+            div()
+                .id(id)
+                .role(Role::Button)
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .gap_2()
+                .hover(|d| d.text_color(t.ink))
+        };
+        let current = |d: Div| d.font_weight(FontWeight::SEMIBOLD).text_color(t.ink);
+        if let Some(view) = &self.files {
+            let label = if self.prefs.agents
+                && self.prefs.files
+                && view.thread.as_ref().is_none_or(|s| {
+                    if s.starts_with("codex:") {
+                        self.prefs.codex
+                    } else {
+                        self.prefs.claude
+                    }
+                }) {
+                view.label.clone()
+            } else {
+                "Files".to_string()
+            };
+            return row.child(
+                button("back")
+                    .child(cap("esc", t))
+                    .child("Back")
+                    .child(current(div()).max_w(px(450.)).truncate().child(label))
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle_files(w, cx))),
+            );
+        }
+        let search = if live {
+            "Search"
+        } else if self.query.trim().is_empty() {
+            "Applications"
+        } else {
+            "Results"
+        };
+        row.child(
+            button("switch-view")
+                .aria_label(if live {
+                    "Tab to return to search"
+                } else {
+                    "Tab to show running threads"
+                })
+                .child(div().when(!live, current).child(search))
+                .child(cap("⇥ Tab", t))
+                .child(div().when(live, current).child("Running threads"))
+                .on_click(cx.listener(|this, _, w, cx| this.toggle_threads(w, cx))),
+        )
+        .when(self.prefs.agents && self.prefs.files, |d| {
+            d.child(
+                button("files")
+                    .child(cap("⌘F", t))
+                    .child(if scoped { "Thread files" } else { "Files" })
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle_files(w, cx))),
+            )
+        })
+    }
+
+    fn toggle_files(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.epoch += 1;
+        if let Some(view) = self.files.take() {
+            std::mem::swap(&mut self.field, &mut self.file_field);
+            self.file_field.update(cx, |f, cx| f.reset(w, cx));
+            if view.live {
+                self.toggle_threads(w, cx);
+            } else {
+                self.refresh(cx);
+                self.selected = view.previous.min(self.hits.len().saturating_sub(1));
+                if !self.hits.is_empty() {
+                    self.scroll
+                        .scroll_to_item(self.selected, ScrollStrategy::Nearest);
+                }
+            }
+        } else {
+            let selected = self.hits.get(self.selected).map(|&i| &self.apps[i]);
+            let thread = selected.and_then(|e| e.thread()).map(str::to_owned);
+            let label = selected
+                .filter(|_| thread.is_some())
+                .map(|e| {
+                    if e.resource.is_some() {
+                        e.detail
+                            .split_once(" · ")
+                            .map(|(_, s)| s)
+                            .unwrap_or("Thread")
+                            .to_owned()
+                    } else {
+                        e.name.clone()
+                    }
+                })
+                .unwrap_or_else(|| "All files and artifacts".into());
+            let live = self.threads.is_some();
+            let previous = self.selected;
+            if live {
+                self.toggle_threads(w, cx);
+            }
+            self.files = Some(FilesView {
+                thread,
+                label,
+                previous,
+                live,
+            });
+            std::mem::swap(&mut self.field, &mut self.file_field);
+            self.refresh(cx);
+        }
+        w.focus(&self.field.focus_handle(cx), cx);
+    }
+
     fn toggle_threads(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         std::mem::swap(&mut self.field, &mut self.other_field);
         w.focus(&self.field.focus_handle(cx), cx);
@@ -115,11 +274,19 @@ impl Launcher {
         } else {
             &self.apps[..self.apps.partition_point(|app| app.url.is_none())]
         };
-        self.hits = if self.threads.is_some() && self.query.trim().is_empty() {
+        self.hits = if let Some(view) = &self.files {
+            catalog::search_files(visible, &self.query, view.thread.as_deref())
+        } else if self.threads.is_some() && self.query.trim().is_empty() {
             (0..visible.len()).collect()
         } else {
             self.activity.search(visible, &self.query)
         };
+        self.hits.retain(|&i| {
+            let entry = &visible[i];
+            (self.prefs.files || entry.resource.is_none())
+                && (self.prefs.codex || !entry.detail.starts_with("Codex "))
+                && (self.prefs.claude || !entry.detail.starts_with("Claude "))
+        });
         self.running_count = self
             .hits
             .iter()
@@ -157,8 +324,9 @@ impl Launcher {
             self.replace_results(self.apps.clone(), cx);
         }
     }
-    fn apply_index(&mut self, apps: index::Snapshot, cx: &mut Context<Self>) {
-        self.loading = false;
+    fn apply_index(&mut self, update: index::Update, cx: &mut Context<Self>) {
+        self.loading = !update.complete;
+        let apps = update.entries;
         if let Some(view) = &mut self.threads {
             view.catalog = apps;
             return;
@@ -166,7 +334,11 @@ impl Launcher {
         // Icon-only updates must not disturb the user's scroll or selection.
         if apps.len() == self.apps.len()
             && apps.iter().zip(self.apps.iter()).all(|(a, b)| {
-                a.path == b.path && a.url == b.url && a.name == b.name && a.detail == b.detail
+                a.path == b.path
+                    && a.url == b.url
+                    && a.name == b.name
+                    && a.detail == b.detail
+                    && a.resource == b.resource
             })
         {
             self.apps = apps;
@@ -176,17 +348,21 @@ impl Launcher {
         self.replace_results(apps, cx);
     }
     fn replace_results(&mut self, apps: index::Snapshot, cx: &mut Context<Self>) {
-        let selected = self
-            .hits
-            .get(self.selected)
-            .map(|&id| (self.apps[id].path.clone(), self.apps[id].url.clone()));
+        let selected = self.hits.get(self.selected).map(|&id| {
+            (
+                self.apps[id].path.clone(),
+                self.apps[id].url.clone(),
+                self.apps[id].thread().map(str::to_owned),
+            )
+        });
         self.apps = apps;
         self.refresh(cx);
-        if let Some((path, url)) = selected
-            && let Some(i) = self
-                .hits
-                .iter()
-                .position(|&id| self.apps[id].path == path && self.apps[id].url == url)
+        if let Some((path, url, thread)) = selected
+            && let Some(i) = self.hits.iter().position(|&id| {
+                self.apps[id].path == path
+                    && self.apps[id].url == url
+                    && self.apps[id].thread() == thread.as_deref()
+            })
         {
             self.selected = i;
             self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
@@ -195,6 +371,9 @@ impl Launcher {
     fn dismiss(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.panel {
             self.toggle_panel(w, cx)
+        }
+        if self.files.is_some() {
+            self.toggle_files(w, cx);
         }
         if self.threads.is_some() {
             self.toggle_threads(w, cx);
@@ -207,13 +386,31 @@ impl Launcher {
             cx.quit()
         }
     }
-    fn launch(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+    fn launch(&mut self, i: usize, parent: bool, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.hits.get(i) {
-            if self.apps[id].open() {
-                self.activity_changed(recent::Change::Activated(self.apps[id].path.clone()), cx);
+            let entry = &self.apps[id];
+            let parent = parent && entry.resource.is_some();
+            let opened = if parent {
+                entry.thread().is_some_and(catalog::Entry::open_link)
+            } else {
+                entry.open()
+            };
+            if opened {
+                if entry.resource.is_none() || parent {
+                    self.activity_changed(
+                        recent::Change::Activated(self.apps[id].path.clone()),
+                        cx,
+                    );
+                }
                 self.dismiss(w, cx)
             } else {
-                self.error = Some(format!("Couldn’t open {}", self.apps[id].name));
+                self.error = Some(if parent {
+                    "Thread unavailable".into()
+                } else if entry.resource.is_some() {
+                    "File or link unavailable".into()
+                } else {
+                    format!("Couldn’t open {}", entry.name)
+                });
                 cx.notify()
             }
         }
@@ -231,13 +428,28 @@ impl Launcher {
         if self.panel {
             return self.panel_key(e, w, cx);
         }
+        if (e.keystroke.modifiers.platform && e.keystroke.key == "f")
+            || (self.files.is_some() && e.keystroke.key == "escape")
+        {
+            if !e.is_held {
+                self.toggle_files(w, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if e.keystroke.key == "tab"
             && !e.keystroke.modifiers.platform
             && !e.keystroke.modifiers.alt
             && !e.keystroke.modifiers.control
         {
             if !e.is_held {
-                self.toggle_threads(w, cx);
+                let from_live = self.files.as_ref().is_some_and(|v| v.live);
+                if self.files.is_some() {
+                    self.toggle_files(w, cx);
+                }
+                if !from_live {
+                    self.toggle_threads(w, cx);
+                }
             }
             cx.stop_propagation();
             return;
@@ -245,7 +457,7 @@ impl Launcher {
         let n = self.hits.len();
         match e.keystroke.key.as_str() {
             "escape" => return self.dismiss(w, cx),
-            "enter" => return self.launch(self.selected, w, cx),
+            "enter" => return self.launch(self.selected, e.keystroke.modifiers.platform, w, cx),
             "down" if n > 0 => self.selected = (self.selected + 1) % n,
             "up" if n > 0 => self.selected = (self.selected + n - 1) % n,
             "r" if e.keystroke.modifiers.platform => {
@@ -342,6 +554,10 @@ impl Render for Launcher {
         let t = Theme::new();
         let rule = t.line;
         let muted = t.secondary;
+        let selected = self.hits.get(self.selected).map(|&id| &self.apps[id]);
+        let selected_file = selected.and_then(|e| e.resource.as_deref());
+        let can_jump = selected_file.is_some_and(|f| f.thread.is_some());
+        let reveal = selected_file.is_some_and(|f| f.local.is_some());
         let selected_running = self
             .hits
             .get(self.selected)
@@ -400,43 +616,7 @@ impl Render for Launcher {
                         .h(px(36.))
                         .text_size(px(12.))
                         .text_color(muted)
-                        .child(
-                            div()
-                                .id("switch-view")
-                                .role(Role::Button)
-                                .cursor_pointer()
-                                .aria_label(if live {
-                                    "Tab to return to search"
-                                } else {
-                                    "Tab to show running threads"
-                                })
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .when(!live, |d| {
-                                            d.font_weight(FontWeight::SEMIBOLD).text_color(t.ink)
-                                        })
-                                        .child(if live {
-                                            "Search"
-                                        } else if self.query.trim().is_empty() {
-                                            "Applications"
-                                        } else {
-                                            "Results"
-                                        }),
-                                )
-                                .child(cap("⇥ Tab", t))
-                                .child(
-                                    div()
-                                        .when(live, |d| {
-                                            d.font_weight(FontWeight::SEMIBOLD).text_color(t.ink)
-                                        })
-                                        .child("Running threads"),
-                                )
-                                .hover(|d| d.text_color(t.ink))
-                                .on_click(cx.listener(|this, _, w, cx| this.toggle_threads(w, cx))),
-                        )
+                        .child(self.navigation(t, selected.and_then(|e| e.thread()).is_some(), cx))
                         .child(if self.running_count > 0 {
                             format!("●  {} running    ·    {count} total", self.running_count)
                         } else {
@@ -453,23 +633,7 @@ impl Render for Launcher {
                                 .justify_center()
                                 .items_center()
                                 .text_color(muted)
-                                .child(if let Some(view) = &self.threads {
-                                    if !self.prefs.agents {
-                                        "Agent search is off. Press ⌘J to enable it."
-                                    } else if !self.prefs.codex && !self.prefs.claude {
-                                        "Enable Codex or Claude in Settings."
-                                    } else if view.loading {
-                                        "Checking running threads…"
-                                    } else if self.apps.is_empty() {
-                                        "No running threads. Press Tab to return to search."
-                                    } else {
-                                        "No running threads match this search."
-                                    }
-                                } else if self.loading && self.apps.is_empty() {
-                                    "Indexing applications…"
-                                } else {
-                                    "No matches. Try app, project, or thread."
-                                })
+                                .child(self.empty_message())
                         })
                         .when(count > 0, |d| {
                             d.child(
@@ -484,8 +648,8 @@ impl Render for Launcher {
                                                     let active = i == this.selected;
                                                     let running = this.activity.running(app);
                                                     let recent = this.activity.recent(app);
-                                                    let detail =
-                                                        if recent { "Recent" } else { &app.detail };
+                                                    let scoped = this.files.as_ref().is_some_and(|v| v.thread.is_some());
+                                                    let detail = app.subtitle(recent, scoped);
                                                     let status = if running || live {
                                                         "Running"
                                                     } else {
@@ -553,11 +717,23 @@ impl Render for Launcher {
                                                         .child(
                                                             div()
                                                                 .flex_1()
-                                                                .truncate()
-                                                                .text_size(px(16.))
-                                                                .child(app.name.clone()),
+                                                                .min_w_0()
+                                                                .flex()
+                                                                .flex_col()
+                                                                .child(div().truncate()
+                                                                    .text_size(px(16.))
+                                                                    .line_height(px(20.))
+                                                                    .child(app.name.clone()))
+                                                                .when(app.resource.is_some(), |d| {
+                                                                    d.child(div().truncate()
+                                                                        .font_weight(FontWeight::NORMAL)
+                                                                        .text_size(px(12.))
+                                                                        .line_height(px(16.))
+                                                                        .text_color(muted)
+                                                                        .child(detail.clone()))
+                                                                }),
                                                         )
-                                                        .when(!detail.is_empty(), |d| {
+                                                        .when(!detail.is_empty() && app.resource.is_none(), |d| {
                                                             d.child(
                                                                 div()
                                                                     .max_w(px(205.))
@@ -580,7 +756,9 @@ impl Render for Launcher {
                                                                 div()
                                                                     .text_size(px(13.))
                                                                     .text_color(muted)
-                                                                    .child(if live {
+                                                                    .child(if reveal {
+                                                                        "Reveal  ↵"
+                                                                    } else if live {
                                                                         "Jump  ↵"
                                                                     } else if running {
                                                                         "Switch  ↵"
@@ -591,7 +769,7 @@ impl Render for Launcher {
                                                         })
                                                         .on_click(cx.listener(
                                                             move |this, _, w, cx| {
-                                                                this.launch(i, w, cx)
+                                                                this.launch(i, false, w, cx)
                                                             },
                                                         ))
                                                 })
@@ -620,7 +798,11 @@ impl Render for Launcher {
                                 .flex_1()
                                 .truncate()
                                 .child(self.error.clone().unwrap_or_else(|| {
-                                    if self.shortcut {
+                                    if can_jump {
+                                        "⌘↵   Open thread".into()
+                                    } else if reveal {
+                                        "Reveal in Finder".into()
+                                    } else if self.shortcut {
                                         format!(
                                             "Searchlight    ·    {}",
                                             self.prefs.binding.label()
@@ -669,7 +851,9 @@ impl Render for Launcher {
                         .child(cap("↓", t))
                         .child("Navigate")
                         .child(cap("↵", t))
-                        .child(if live {
+                        .child(if reveal {
+                            "Reveal"
+                        } else if live {
                             "Jump"
                         } else if selected_running {
                             "Switch"
@@ -723,7 +907,8 @@ fn main() {
             },
             move |w, cx| {
                 let icons = glass::install(w);
-                let field = input::create(cx, "Search apps, projects and threads…");
+                let field = input::create(cx, "Search apps, threads and files…");
+                let file_field = input::create(cx, "Filter files and artifacts…");
                 let other_field = input::create(cx, "Filter running threads…");
                 w.focus(&field.focus_handle(cx), cx);
                 cx.new(|cx: &mut Context<Launcher>| {
@@ -734,7 +919,7 @@ fn main() {
                         }
                     })
                     .detach();
-                    for editor in [&field, &other_field] {
+                    for editor in [&field, &other_field, &file_field] {
                         cx.observe(editor, |this, field, cx| {
                             if this.field == field && this.query != field.read(cx).content {
                                 this.refresh(cx)
@@ -768,6 +953,8 @@ fn main() {
                         icons,
                         field,
                         other_field,
+                        file_field,
+                        files: None,
                         threads: None,
                         lens: glass::lens(),
                         apps: Default::default(),

@@ -1,4 +1,5 @@
-// Local metadata only. Never read conversation transcripts or write to another app's database.
+// Read-only project and session metadata. File discovery is isolated in files.
+pub mod files;
 use crate::catalog::Entry;
 pub mod running;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -132,6 +133,7 @@ struct ClaudeConfig {
 struct Session {
     session_id: Option<String>,
     cli_session_id: Option<String>,
+    published_artifacts: Option<Vec<files::Artifact>>,
     title: Option<String>,
     is_archived: Option<bool>,
     is_running: Option<bool>,
@@ -141,6 +143,15 @@ struct Session {
     cwd: Option<PathBuf>,
     #[serde(rename = "originCwd")]
     origin: Option<PathBuf>,
+}
+impl Session {
+    fn link(&self) -> Option<String> {
+        let id = self.session_id.as_deref()?;
+        let key = id.strip_prefix("local_")?;
+        ((1..=64).contains(&key.len())
+            && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .then(|| format!("claude://code/continue?session={id}"))
+    }
 }
 fn children(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     fs::read_dir(path)
@@ -193,6 +204,27 @@ fn claude(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) {
     sessions(home, |session| {
         if let Some(path) = session.origin.as_ref().or(session.cwd.as_ref()) {
             folders.insert(path.clone());
+        }
+        if session.is_archived != Some(true)
+            && let Some(url) = session.link()
+            && let Some(title) = session
+                .title
+                .as_deref()
+                .and_then(|s| s.lines().next())
+                .filter(|t| !t.trim().is_empty())
+        {
+            let project = session
+                .origin
+                .as_ref()
+                .or(session.cwd.as_ref())
+                .map(|p| folder_name(p))
+                .unwrap_or_default();
+            let label = if project.is_empty() {
+                "Claude thread".into()
+            } else {
+                format!("Claude thread · {project}")
+            };
+            entries.push(icon.link(title.chars().take(160).collect(), label, url));
         }
     });
     for path in folders {

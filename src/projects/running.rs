@@ -88,14 +88,9 @@ fn claude_live(home: &Path, icon: &Entry, now: i64, output: &mut Threads) {
         let Some(id) = s.session_id.as_deref() else {
             return;
         };
-        let Some(key) = id.strip_prefix("local_") else {
+        let Some(link) = s.link() else {
             return;
         };
-        if !(1..=64).contains(&key.len())
-            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        {
-            return;
-        }
         let probe = s
             .cli_session_id
             .as_ref()
@@ -144,11 +139,7 @@ fn claude_live(home: &Path, icon: &Entry, now: i64, output: &mut Threads) {
             .unwrap_or("Untitled thread");
         output.push((
             stamp,
-            icon.link(
-                name.chars().take(160).collect(),
-                detail,
-                format!("claude://code/continue?session={id}"),
-            ),
+            icon.link(name.chars().take(160).collect(), detail, link),
         ));
     });
 }

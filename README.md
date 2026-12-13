@@ -4,9 +4,9 @@
 
 [![macOS CI](https://github.com/PandelisZ/searchlight/actions/workflows/ci.yml/badge.svg)](https://github.com/PandelisZ/searchlight/actions/workflows/ci.yml)
 
-A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpui). Open recent apps, jump back into a Codex thread, or start a Claude Code session in a project folder.
+A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpui). Open recent apps, jump into Codex and Claude Code threads, and find files and artifacts from past conversations.
 
-[Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
+[Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Find files](#find-files-and-artifacts) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
 
 ![Searchlight with recent apps first, dots next to running apps and Switch selected for ChatGPT](assets/screenshots/launcher.webp)
 
@@ -26,7 +26,7 @@ open -a Searchlight
 
 The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS may block the downloaded build. You can build locally using the instructions below. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
-Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#running-threads), **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
+Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#running-threads), **⌘F** to browse files, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
 
 ## Screenshots
 
@@ -46,28 +46,51 @@ The list checks local status every two seconds while open. Press **⌘R** for an
 - **Codex** uses the latest turn status in the local `thread_history_N.sqlite` database. Searchlight skips archived threads, subagents, finished turns and unfinished records with no activity for two hours.
 - **Claude Code** requires a local Claude Desktop session with a running status or a matching busy process in `~/.claude/sessions`. The link uses the desktop session ID to reopen that conversation. Sessions without a desktop ID or live status, including standalone terminal sessions, are omitted.
 
+### Find files and artifacts
+
+Press **⌘F** from the app list to browse recent files and published artifacts. If you remember the conversation, search for its title, select the thread and press **⌘F** to list just its files. This also works on a running thread or a file linked to a thread. **Esc** returns to the previous search.
+
+<img src="assets/screenshots/files.webp" width="700" alt="Sample Atlas project files with the original Codex and Claude thread titles">
+
+Search from the main field or filter within the file list. Combine words from the filename, folder, project and thread title.
+
+| Try | What it finds |
+|---|---|
+| `sources png` | Attached images with PNG in their names or paths |
+| `file atlas pdf` | PDF references associated with Atlas |
+| `artifacts map` | Published Claude artifacts matching “map”. The spelling `artefacts` works too |
+| `thread atlas` then **⌘F** | Files in the selected Atlas thread |
+
+**Return** or a click reveals a local file in Finder or opens a published artifact on claude.ai. **⌘Return** opens the original thread if it has a desktop link. A reference can remain after the file has moved or been deleted. Searchlight cannot recover the original contents.
+
+#### What gets indexed
+
+- **Codex** draws from the local state and thread history SQLite databases, including available archived history. It extracts attached paths, completed file changes and local file links from final answers. It also lists generated images stored by thread ID.
+- **Claude** uses Claude Desktop session metadata for titles, published artifact links and matching desktop IDs. It checks Claude Code project JSONL logs for attachments, write and edit paths, and tracked file snapshots. CLI-only files may have no desktop link. Cloud-only conversations and unpublished web artifacts are outside the local index.
+
+File history is enabled by default with agent search. Turn off **Files and artifacts in local session history** in Settings to keep project and thread search alone. **⌘J** disables all agent results. The first background scan reads local session records, which may include conversation text. The in-memory index keeps names, paths, thread context and links. Searchlight does not index message bodies or file contents, copy attachments, or send your index to a server. Opening an artifact follows its published link.
+
 ## Benchmarks
 
-Across 10,000 searches, the median time to rank a query was **0.125 ms**. Searchlight builds and refreshes its index in the background. The first scan in a new process took **14.98 ms**, with a median of **1.524 ms** for subsequent full scans.
+With **5,753 entries** including **5,365 file and artifact references**, the median time to rank a query was **0.254 ms** across 10,000 searches. Searchlight makes apps and threads available before the file scan finishes. The first file scan took **1.06 s**. Two cached refreshes took **8.18 ms** and **8.15 ms**.
 
-Measured on an Apple M5 Pro running macOS 27.2.1 with the v0.2.2 release build. The local index held 342 entries across 45 apps, 44 Codex projects and folders, 229 Codex threads and 24 Claude folders.
+Measured on an Apple M5 Pro running macOS 27.2.1 with the v0.4.0 release build. The base catalog held 45 apps, 44 Codex projects, 229 Codex threads, 24 Claude projects and 46 Claude threads.
 
 | Operation | Samples | Median | 95th percentile |
 |---|---:|---:|---:|
-| Rank a query in memory | 10,000 | 0.125 ms | 0.160 ms |
-| Scan applications | 40 | 0.094 ms | 0.154 ms |
-| Scan applications and Codex | 40 | 1.025 ms | 1.628 ms |
-| Scan applications and Claude | 40 | 0.467 ms | 0.735 ms |
-| Refresh the full index | 40 | 1.524 ms | 2.129 ms |
-| Read 45 cached app icons | 40 | 0.467 ms | 0.655 ms |
-| Export 45 native icons as PNGs | 20 | 34.784 ms | 39.620 ms |
+| Rank a query including file history | 10,000 | 0.254 ms | 0.536 ms |
+| Rank a query in the base catalog | 10,000 | 0.128 ms | 0.155 ms |
+| Scan applications | 40 | 0.087 ms | 0.136 ms |
+| Scan applications and Codex | 40 | 0.736 ms | 0.999 ms |
+| Scan applications and Claude | 40 | 0.402 ms | 0.584 ms |
+| Refresh the base catalog | 40 | 1.115 ms | 1.395 ms |
+| Read 45 cached app icons | 40 | 0.411 ms | 0.487 ms |
 
-The [benchmark](src/catalog.rs) cycles through ten queries covering prefixes, fuzzy matches, filters and misses. It times ranking, scanning and icon work separately. Window startup, scheduling, rendering and app launches are excluded. System caches were left intact.
-
-To benchmark your own catalog, run this from the repository root. The test reads local app and project metadata and may populate Searchlight’s icon cache.
+The [file benchmark](src/projects/files.rs) cycles through ten queries, including file types, providers and mixed keywords. The [base benchmark](src/catalog.rs) runs separately. Both measure ranking in memory. Window startup, rendering and opening results are excluded. System caches were left intact.
 
 ```sh
-cargo test --release --locked local_search_latency -- --ignored --nocapture
+RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local_files -- --ignored --nocapture
+RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local_search_latency -- --ignored --nocapture
 ```
 
 ## Verify the download
@@ -75,8 +98,8 @@ cargo test --release --locked local_search_latency -- --ignored --nocapture
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.3.0-arm64.zip.sha256
-gpg --verify Searchlight-0.3.0-arm64.zip.asc Searchlight-0.3.0-arm64.zip
+shasum -a 256 -c Searchlight-0.4.0-arm64.zip.sha256
+gpg --verify Searchlight-0.4.0-arm64.zip.asc Searchlight-0.4.0-arm64.zip
 ```
 
 ## Build locally
@@ -110,14 +133,14 @@ An empty query shows applications. Type a title or project name to search all so
 
 Searchlight reads the local ~/.codex/state_N.sqlite database in read-only mode for project names, working folders and unarchived thread titles. Codex links use the Mac's registered codex:// handler. Project links start a new composer in that project. Thread links open the existing conversation.
 
-Claude Code folders come from ~/.claude.json project keys and Claude Desktop session metadata. Opening a folder starts a Claude Code composer in Claude Desktop, which may ask for folder confirmation. Cloud-only Claude projects are outside this local index. No transcript search or remote sync is performed. Names and paths stay in memory. These local formats can change with desktop updates.
+Claude Code folders come from ~/.claude.json project keys and Claude Desktop session metadata. Opening a folder starts a Claude Code composer in Claude Desktop, which may ask for folder confirmation. Cloud-only Claude projects are outside this local index. See [file history](#what-gets-indexed) for the additional local records used to find files. These local formats can change with desktop updates.
 
 ## Set up Searchlight
 
 1. Open Searchlight.app and press ⌘, or click Settings. The default shortcut is ⌥ Space. It works while Searchlight is running.
 2. To use ⌘ Space, click **Spotlight shortcuts**. If macOS opens only Keyboard, choose Keyboard Shortcuts → Spotlight. Disable “Show Spotlight search” or assign it a different shortcut.
 3. Return to Searchlight and select ⌘ Space. If another app already uses it, change that binding or choose a different preset. To undo the change, choose ⌥ Space here first and restore Spotlight’s binding in macOS.
-4. Turn Codex, Claude Code or animation on or off as desired. Settings save locally in ~/Library/Application Support/Searchlight/settings.json. Tab and arrow keys select controls, Return activates them, and Escape returns to search.
+4. Turn Codex, Claude Code, file history or animation on or off as desired. Settings save locally in ~/Library/Application Support/Searchlight/settings.json. Tab and arrow keys select controls, Return activates them, and Escape returns to search.
 5. Optionally add the app to System Settings → General → Login Items & Extensions → Open at Login. Keep the app in a stable location if you do this.
 
 See the [UX audit](AUDIT.md) and [release benchmarks](#benchmarks).

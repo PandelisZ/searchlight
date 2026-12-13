@@ -39,6 +39,7 @@ pub struct Prefs {
     pub codex: bool,
     pub claude: bool,
     pub motion: bool,
+    pub files: bool,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -48,6 +49,7 @@ impl Default for Prefs {
             codex: true,
             claude: true,
             motion: true,
+            files: true,
         }
     }
 }
@@ -125,7 +127,7 @@ impl Launcher {
     }
     fn choose(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.cursor = i;
-        if i == 10 {
+        if i == 11 {
             return self.toggle_agents(cx);
         }
         let mut next = self.prefs;
@@ -133,9 +135,10 @@ impl Launcher {
             0..=3 => next.binding = KEYS[i],
             4 => next.codex = !next.codex,
             5 => next.claude = !next.claude,
-            6 => next.motion = !next.motion,
-            7 | 8 => {
-                cx.open_url(if i == 7 { SPOTLIGHT } else { KEYBOARD });
+            6 => next.files = !next.files,
+            7 => next.motion = !next.motion,
+            8 | 9 => {
+                cx.open_url(if i == 8 { SPOTLIGHT } else { KEYBOARD });
                 return;
             }
             _ => return self.toggle_panel(w, cx),
@@ -164,8 +167,12 @@ impl Launcher {
         }
         self.prefs = next;
         self.status = Some("Settings saved".into());
-        if matches!(i, 4 | 5) {
-            self.poll_threads(cx);
+        if matches!(i, 4..=6) {
+            if self.threads.is_some() {
+                self.poll_threads(cx);
+            } else {
+                self.refresh(cx);
+            }
             self.index(cx)
         }
         cx.notify();
@@ -173,9 +180,9 @@ impl Launcher {
     pub fn panel_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         match e.keystroke.key.as_str() {
             "escape" => return self.toggle_panel(w, cx),
-            "left" | "up" => self.cursor = (self.cursor + 10) % 11,
-            "tab" if e.keystroke.modifiers.shift => self.cursor = (self.cursor + 10) % 11,
-            "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % 11,
+            "left" | "up" => self.cursor = (self.cursor + 11) % 12,
+            "tab" if e.keystroke.modifiers.shift => self.cursor = (self.cursor + 11) % 12,
+            "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % 12,
             "enter" | "space" => return self.choose(self.cursor, w, cx),
             _ => return,
         }
@@ -190,8 +197,9 @@ impl Launcher {
                     "{} {}",
                     match i {
                         4 => "Codex projects and threads",
-                        5 => "Claude Code projects",
-                        6 => "Animate transitions",
+                        5 => "Claude Code projects and threads",
+                        6 => "Files and artifacts in local session history",
+                        7 => "Animate transitions",
                         _ => "",
                     },
                     label
@@ -229,7 +237,7 @@ impl Launcher {
                             .child("Settings"),
                     )
                     .child(button(
-                        10,
+                        11,
                         if self.prefs.agents {
                             "●  Agent search on   ⌘J"
                         } else {
@@ -237,7 +245,7 @@ impl Launcher {
                         },
                         self.prefs.agents,
                     ))
-                    .child(button(9, "Done   esc", false)),
+                    .child(button(10, "Done   esc", false)),
             )
             .child(div().text_color(dim).child("Show or hide Searchlight"))
             .child(
@@ -251,7 +259,11 @@ impl Launcher {
                 div().flex().flex_col().gap_2().children(
                     [
                         ("Codex projects and threads", self.prefs.codex),
-                        ("Claude Code projects", self.prefs.claude),
+                        ("Claude Code projects and threads", self.prefs.claude),
+                        (
+                            "Files and artifacts in local session history",
+                            self.prefs.files,
+                        ),
                         ("Animate transitions", self.prefs.motion),
                     ]
                     .into_iter()
@@ -294,8 +306,8 @@ impl Launcher {
                             .mt_1()
                             .flex()
                             .gap_2()
-                            .child(button(7, "Spotlight shortcuts ↗", false))
-                            .child(button(8, "Keyboard settings ↗", false)),
+                            .child(button(8, "Spotlight shortcuts ↗", false))
+                            .child(button(9, "Keyboard settings ↗", false)),
                     ),
             )
             .child(div().text_color(dim).text_size(px(13.)).child(
@@ -323,6 +335,7 @@ mod tests {
                 codex: false,
                 claude: true,
                 motion: false,
+                files: false,
             };
             let restored: Prefs =
                 serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();

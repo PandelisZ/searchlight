@@ -7,7 +7,7 @@
 <key>CFBundleIdentifier</key><string>dev.searchlight.launcher</string>
 <key>CFBundleName</key><string>Searchlight</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>8</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
