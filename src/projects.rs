@@ -1,5 +1,6 @@
 // Local metadata only. Never read conversation transcripts or write to another app's database.
 use crate::catalog::Entry;
+pub mod running;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
@@ -18,9 +19,8 @@ fn folder_name(path: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
-fn codex(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) -> rusqlite::Result<()> {
-    let dir = home.join(".codex");
-    let db = fs::read_dir(&dir)
+fn database(dir: &Path, prefix: &str) -> rusqlite::Result<Connection> {
+    let db = fs::read_dir(dir)
         .ok()
         .into_iter()
         .flatten()
@@ -30,7 +30,7 @@ fn codex(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) -> rusqlite::Resul
             let version = p
                 .file_name()?
                 .to_str()?
-                .strip_prefix("state_")?
+                .strip_prefix(prefix)?
                 .strip_suffix(".sqlite")?
                 .parse::<u32>()
                 .ok()?;
@@ -38,9 +38,15 @@ fn codex(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) -> rusqlite::Resul
         })
         .max()
         .map(|(_, p)| p)
-        .unwrap_or_else(|| dir.join("state_5.sqlite"));
+        .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     conn.busy_timeout(std::time::Duration::from_millis(200))?;
+    Ok(conn)
+}
+
+fn codex(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) -> rusqlite::Result<()> {
+    let dir = home.join(".codex");
+    let conn = database(&dir, "state_")?;
     let mut roots = std::collections::HashMap::new();
     let project_sql = "SELECT p.id,p.name,r.path FROM projects p LEFT JOIN project_roots r
         ON p.id=r.project_id ORDER BY p.position,r.position";
@@ -121,8 +127,17 @@ fn codex(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) -> rusqlite::Resul
 struct ClaudeConfig {
     projects: std::collections::BTreeMap<PathBuf, serde::de::IgnoredAny>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct Session {
+    session_id: Option<String>,
+    cli_session_id: Option<String>,
+    title: Option<String>,
+    is_archived: Option<bool>,
+    is_running: Option<bool>,
+    status: Option<String>,
+    last_activity_at: Option<i64>,
+    interrupted_by_quit_at: Option<i64>,
     cwd: Option<PathBuf>,
     #[serde(rename = "originCwd")]
     origin: Option<PathBuf>,
@@ -135,21 +150,14 @@ fn children(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
         .flatten()
         .map(|e| e.path())
 }
-// Cache only the extracted folder, never the session document.
-type FolderCache = std::collections::HashMap<(PathBuf, std::time::SystemTime, u64), PathBuf>;
-static FOLDERS: std::sync::Mutex<Option<FolderCache>> = std::sync::Mutex::new(None);
+// Keep only routing, title and status metadata, never the session document.
+type SessionCache = std::collections::HashMap<(PathBuf, std::time::SystemTime, u64), Session>;
+static SESSIONS: std::sync::Mutex<Option<SessionCache>> = std::sync::Mutex::new(None);
 
-fn claude(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) {
-    let mut folders = BTreeSet::new();
-    if let Some(config) = fs::read(home.join(".claude.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<ClaudeConfig>(&b).ok())
-    {
-        folders.extend(config.projects.into_keys());
-    }
+fn sessions(home: &Path, mut visit: impl FnMut(&Session)) {
     let root = home.join("Library/Application Support/Claude/claude-code-sessions");
-    let mut previous = FOLDERS.lock().unwrap().take().unwrap_or_default();
-    let mut current = FolderCache::new();
+    let mut previous = SESSIONS.lock().unwrap().take().unwrap_or_default();
+    let mut current = SessionCache::new();
     for file in children(&root)
         .flat_map(|p| children(&p))
         .flat_map(|p| children(&p))
@@ -164,15 +172,29 @@ fn claude(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) {
         let Ok(meta) = file.metadata() else { continue };
         let Ok(stamp) = meta.modified() else { continue };
         let key = (file, stamp, meta.len());
-        if let Some(folder) = previous.remove(&key).or_else(|| {
-            let session: Session = serde_json::from_slice(&fs::read(&key.0).ok()?).ok()?;
-            session.origin.or(session.cwd)
-        }) {
-            folders.insert(folder.clone());
-            current.insert(key, folder);
+        if let Some(session) = previous
+            .remove(&key)
+            .or_else(|| serde_json::from_slice(&fs::read(&key.0).ok()?).ok())
+        {
+            visit(&session);
+            current.insert(key, session);
         }
     }
-    *FOLDERS.lock().unwrap() = Some(current);
+    *SESSIONS.lock().unwrap() = Some(current);
+}
+fn claude(home: &Path, entries: &mut Vec<Entry>, icon: &Entry) {
+    let mut folders = BTreeSet::new();
+    if let Some(config) = fs::read(home.join(".claude.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<ClaudeConfig>(&b).ok())
+    {
+        folders.extend(config.projects.into_keys());
+    }
+    sessions(home, |session| {
+        if let Some(path) = session.origin.as_ref().or(session.cwd.as_ref()) {
+            folders.insert(path.clone());
+        }
+    });
     for path in folders {
         if path.is_absolute() && path.is_dir() && path != home && path.parent().is_some() {
             entries.push(icon.link(
@@ -200,7 +222,7 @@ pub fn append(entries: &mut Vec<Entry>, prefs: crate::Prefs) {
         eprintln!("Codex index unavailable: {e}")
     }
     if !prefs.claude {
-        FOLDERS.lock().unwrap().take();
+        SESSIONS.lock().unwrap().take();
     }
     if prefs.claude
         && let Some(icon) = claude_app

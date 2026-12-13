@@ -1,4 +1,4 @@
-use gpui::{Rgba, Window, WindowAppearance, rgb};
+use gpui::{Rgba, Window, rgb};
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained, runtime::Bool};
 use objc2_app_kit::{
     NSBezierPath, NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSImage, NSView,
@@ -47,7 +47,7 @@ fn frost_mask() -> Retained<NSImage> {
     image
 }
 
-pub fn install(window: &Window) {
+pub fn install(window: &Window) -> Artwork {
     let mtm = MainThreadMarker::new().expect("AppKit requires the main thread");
     let handle = HasWindowHandle::window_handle(window).expect("launcher window");
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -77,6 +77,54 @@ pub fn install(window: &Window) {
         NSWindowOrderingMode::Below,
         frost.as_deref().map(|v| v.as_ref()).or(Some(surface)),
     );
+    let icons = NSView::initWithFrame(NSView::alloc(mtm), parent.bounds());
+    icons.setWantsLayer(true);
+    parent.addSubview_positioned_relativeTo(&icons, NSWindowOrderingMode::Below, Some(surface));
+    let ink = surface.layer().expect("GPUI Metal layer");
+    // Match the material underneath the panel. A second untinted GPUI blur
+    // provides a luminance source that never includes our text or app icons.
+    let adaptive = frost.map(|frost| {
+        let host = NSView::initWithFrame(NSView::alloc(mtm), parent.bounds());
+        host.setWantsLayer(true);
+        parent.addSubview_positioned_relativeTo(&host, NSWindowOrderingMode::Below, Some(surface));
+        // SAFETY: the existing layer is an NSVisualEffectView subclass, created
+        // by GPUI through initWithFrame: on the main thread.
+        let alloc: objc2::rc::Allocated<NSVisualEffectView> =
+            unsafe { objc2::msg_send![frost.class(), alloc] };
+        let blur = NSVisualEffectView::initWithFrame(alloc, parent.bounds());
+        host.addSubview(&blur);
+        let effect = NSView::initWithFrame(NSView::alloc(mtm), parent.bounds());
+        effect.setWantsLayer(true);
+        host.addSubview(&effect);
+        // Desaturate, invert, then compress the transition between white and
+        // black ink. The compositor evaluates the stack locally on the GPU.
+        for (name, white) in [
+            ("saturationBlendMode", 1.),
+            ("differenceBlendMode", 1.),
+            ("colorDodgeBlendMode", 0.43),
+            ("colorBurnBlendMode", 0.11),
+        ] {
+            let child = CALayer::layer();
+            child.setFrame(host.bounds());
+            child.setBackgroundColor(Some(&NSColor::colorWithWhite_alpha(white, 1.).CGColor()));
+            // SAFETY: these are Core Animation compositing mode identifiers.
+            unsafe {
+                child.setCompositingFilter(Some(&objc2_foundation::NSString::from_str(name)))
+            };
+            effect.layer().unwrap().addSublayer(&child);
+        }
+        let color = host.layer().unwrap();
+        color.setOpacity(0.);
+        (ink.clone(), color)
+    });
+    if adaptive.is_none() {
+        unsafe {
+            ink.setCompositingFilter(Some(&objc2_foundation::NSString::from_str(
+                "differenceBlendMode",
+            )))
+        };
+    }
+    Artwork::new(icons.layer().expect("icon layer"), adaptive)
 }
 
 #[derive(Clone, Copy)]
@@ -89,27 +137,38 @@ pub struct Theme {
     pub selected: Rgba,
 }
 impl Theme {
-    pub fn new(appearance: WindowAppearance) -> Self {
-        let dark = matches!(
-            appearance,
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
-        );
-        let ink = if dark { rgb(0xffffff) } else { rgb(0x101010) };
+    pub fn new() -> Self {
+        let ink = rgb(0xffffff);
         Self {
             ink,
-            secondary: ink.opacity(0.76),
+            secondary: ink.opacity(0.88),
             line: ink.opacity(0.13),
             subtle: ink.opacity(0.065),
             hover: ink.opacity(0.1),
-            selected: ink.opacity(if dark { 0.19 } else { 0.14 }),
+            selected: ink.opacity(0.17),
         }
     }
 }
 
 // Shade the fixed-size selection once at Retina resolution. GPUI reuses the
 // texture for each row. Only the rim carries dispersion, never the text.
-pub fn lens() -> std::sync::Arc<gpui::RenderImage> {
-    let pixels = image::RgbaImage::from_fn(1284, 96, |x, y| {
+pub fn lens() -> Arc<Image> {
+    use image::ImageEncoder;
+    let pixels = lens_pixels();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(
+            &pixels,
+            pixels.width(),
+            pixels.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .expect("fixed-size lens");
+    Arc::new(Image::from_bytes(gpui::ImageFormat::Png, png))
+}
+
+fn lens_pixels() -> image::RgbaImage {
+    image::RgbaImage::from_fn(1284, 96, |x, y| {
         let x = (x as f32 + 0.5) * 0.5 - 321.;
         let y = (y as f32 + 0.5) * 0.5 - 24.;
         let dx = x.abs() - 309.;
@@ -136,15 +195,128 @@ pub fn lens() -> std::sync::Arc<gpui::RenderImage> {
         let coverage = (depth * 2. + 0.5).clamp(0., 1.);
         let alpha = (r.max(g).max(b) + 0.18 * band(1.3, 0.7)).min(1.);
         let byte = |c: f32| (255. * c / alpha.max(0.001)).round() as u8;
-        // RenderImage expects straight-alpha BGRA.
         image::Rgba([
-            byte(b),
-            byte(g),
             byte(r),
+            byte(g),
+            byte(b),
             (255. * alpha * coverage).round() as u8,
         ])
-    });
-    std::sync::Arc::new(gpui::RenderImage::new([image::Frame::new(pixels)]))
+    })
+}
+
+// Keep app artwork in unfiltered Core Animation layers. GPUI still lays out,
+// scrolls and clips every row, including fractional scroll positions.
+use gpui::{Bounds, Image, Pixels, canvas, prelude::*, px};
+use objc2_quartz_core::{CALayer, CATransaction};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+#[derive(Clone)]
+pub struct Artwork(Rc<RefCell<IconLayers>>);
+type InkMask = (Retained<CALayer>, Retained<CALayer>);
+struct IconLayers {
+    adaptive: Option<InkMask>,
+    parent: Retained<CALayer>,
+    slots: Vec<(Retained<CALayer>, u64)>,
+    used: usize,
+}
+impl Artwork {
+    fn new(parent: Retained<CALayer>, adaptive: Option<InkMask>) -> Self {
+        Self(Rc::new(RefCell::new(IconLayers {
+            parent,
+            adaptive,
+            slots: vec![],
+            used: 0,
+        })))
+    }
+    pub fn begin(&self) -> impl IntoElement + use<> {
+        let icons = self.clone();
+        canvas(
+            |_, _, _| (),
+            move |_, _, _, _| {
+                let mut pool = icons.0.borrow_mut();
+                CATransaction::begin();
+                CATransaction::setDisableActions(true);
+                if let Some((ink, color)) = &pool.adaptive
+                    && (ink.superlayer().is_some() || color.mask().is_none())
+                {
+                    // AppKit attaches the Metal layer when it orders the window.
+                    // Use its alpha as the text/controls mask once attached.
+                    ink.removeFromSuperlayer();
+                    // SAFETY: the mask is detached and both layers share window coordinates.
+                    unsafe { color.setMask(Some(ink)) };
+                    color.setOpacity(1.);
+                }
+                for (layer, _) in &pool.slots[..pool.used] {
+                    layer.setHidden(true);
+                }
+                pool.used = 0;
+                CATransaction::commit();
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+    pub fn artwork(&self, icon: Arc<Image>) -> impl IntoElement + use<> {
+        let icons = self.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, w, _| {
+                let clip = bounds.intersect(&w.content_mask().bounds);
+                if clip.size.width <= px(0.) || clip.size.height <= px(0.) {
+                    return;
+                }
+                icons
+                    .0
+                    .borrow_mut()
+                    .paint(&icon, bounds, clip, w.scale_factor());
+            },
+        )
+        .size_full()
+    }
+}
+impl IconLayers {
+    fn paint(&mut self, icon: &Image, bounds: Bounds<Pixels>, clip: Bounds<Pixels>, scale: f32) {
+        use objc2::AnyThread;
+        let num = |p: Pixels| f64::from(f32::from(p));
+        let size = |b: Bounds<Pixels>| NSSize::new(num(b.size.width), num(b.size.height));
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        // Keep the decoded rim and icons when a row changes position.
+        if let Some(i) = self.slots[self.used..]
+            .iter()
+            .position(|(_, key)| *key == icon.id)
+        {
+            self.slots.swap(self.used, self.used + i);
+        } else if self.used == self.slots.len() {
+            let layer = CALayer::layer();
+            self.parent.addSublayer(&layer);
+            self.slots.push((layer, 0));
+        }
+        let (layer, key) = &mut self.slots[self.used];
+        self.used += 1;
+        if *key != icon.id
+            && let Some(image) = NSImage::initWithData(
+                NSImage::alloc(),
+                &objc2_foundation::NSData::with_bytes(&icon.bytes),
+            )
+        {
+            // AppKit returns a retained, layer-compatible representation.
+            unsafe { layer.setContents(Some(&image.layerContentsForContentsScale(scale.into()))) };
+            *key = icon.id;
+        }
+        let y = self.parent.bounds().size.height - num(clip.bottom());
+        layer.setFrame(NSRect::new(NSPoint::new(num(clip.left()), y), size(clip)));
+        let (w, h) = (num(bounds.size.width), num(bounds.size.height));
+        layer.setContentsRect(NSRect::new(
+            NSPoint::new(
+                num(clip.left() - bounds.left()) / w,
+                num(clip.top() - bounds.top()) / h,
+            ),
+            NSSize::new(num(clip.size.width) / w, num(clip.size.height) / h),
+        ));
+        layer.setHidden(*key != icon.id);
+        CATransaction::commit();
+    }
 }
 
 #[cfg(test)]
@@ -159,8 +331,7 @@ mod tests {
 
     #[test]
     fn lens_keeps_text_clear_and_limits_color_fringes() {
-        let lens = super::lens();
-        let pixels = lens.as_bytes(0).unwrap();
+        let pixels = super::lens_pixels().into_raw();
         let mut peak = 0;
         for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (i % 1284, i / 1284);

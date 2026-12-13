@@ -86,7 +86,7 @@ fn worker(
     (request, updates)
 }
 
-fn same(old: &[Entry], new: &[Entry]) -> bool {
+pub fn same(old: &[Entry], new: &[Entry]) -> bool {
     old.len() == new.len()
         && old.iter().zip(new).all(|(a, b)| {
             a.path == b.path

@@ -713,7 +713,7 @@ impl Render for TextInput {
             .key_context("TextInput")
             .id("query")
             .role(gpui::Role::TextInput)
-            .aria_label("Search apps, projects and threads")
+            .aria_label(self.placeholder.clone())
             .track_focus(&self.focus_handle(cx))
             .flex_1()
             .min_w_0()
@@ -800,11 +800,11 @@ pub fn bind(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
 }
-pub fn create(cx: &mut App) -> Entity<TextInput> {
+pub fn create(cx: &mut App, placeholder: &'static str) -> Entity<TextInput> {
     cx.new(|cx| TextInput {
         focus_handle: cx.focus_handle(),
         content: "".into(),
-        placeholder: "Search apps, projects and threads…".into(),
+        placeholder: placeholder.into(),
         selected_range: 0..0,
         selection_reversed: false,
         marked_range: None,

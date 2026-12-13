@@ -102,7 +102,11 @@ impl Launcher {
         } else {
             self.prefs = next;
             self.status = None;
-            self.refresh(cx);
+            if self.threads.is_some() {
+                self.poll_threads(cx);
+            } else {
+                self.refresh(cx);
+            }
             self.index(cx);
         }
         cx.notify();
@@ -161,6 +165,7 @@ impl Launcher {
         self.prefs = next;
         self.status = Some("Settings saved".into());
         if matches!(i, 4 | 5) {
+            self.poll_threads(cx);
             self.index(cx)
         }
         cx.notify();

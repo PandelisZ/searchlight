@@ -12,7 +12,7 @@ A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpu
 
 ## Install with Homebrew
 
-**Requires macOS Tahoe 26 or later.** The Homebrew build targets Apple silicon. Searchlight uses AppKit’s Clear glass material with a frosted center and a clear rim and follows the system light or dark appearance.
+**Requires macOS Tahoe 26 or later.** The Homebrew build targets Apple silicon. Searchlight uses AppKit’s Clear glass material with a frosted center and a clear rim. Text switches between black and white over the glass according to the brightness behind it. This effect runs in the macOS compositor without screen recording permission.
 
 ```sh
 brew tap pandelisz/tap
@@ -26,7 +26,7 @@ open -a Searchlight
 
 The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS may block the downloaded build. You can build locally using the instructions below. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
-Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
+Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#running-threads), **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
 
 ## Screenshots
 
@@ -34,6 +34,17 @@ Search for a project name to see related folders and conversations together. In 
 
 <a href="assets/screenshots/agents.webp"><img src="assets/screenshots/agents.webp" width="49%" alt="Searching for atlas returns a Codex project, two Claude projects and five Codex threads"></a>
 <a href="assets/screenshots/settings.webp"><img src="assets/screenshots/settings.webp" width="49%" alt="Settings with shortcut presets, Codex and Claude controls, animation preferences and Spotlight setup instructions"></a>
+
+### Running threads
+
+Press **Tab** to see active Codex and Claude Code threads together, newest activity first. Type a title or project name to filter, or type `codex` or `claude` to narrow the list. Use **↑** and **↓** to choose a thread and **Return** to jump to it. Press **Tab** again to return to your original search. Each view keeps its own query until you dismiss Searchlight.
+
+<img src="assets/screenshots/running-threads.webp" width="660" alt="Running threads on light glass with black text, showing a sample Claude session and two Codex threads">
+
+The list checks local status every two seconds while open. Press **⌘R** for an immediate refresh. **⌘J** and the source switches in Settings apply here too.
+
+- **Codex** uses the latest turn status in the local `thread_history_N.sqlite` database. Searchlight skips archived threads, subagents, finished turns and unfinished records with no activity for two hours.
+- **Claude Code** requires a local Claude Desktop session with a running status or a matching busy process in `~/.claude/sessions`. The link uses the desktop session ID to reopen that conversation. Sessions without a desktop ID or live status, including standalone terminal sessions, are omitted.
 
 ## Benchmarks
 
@@ -64,8 +75,8 @@ cargo test --release --locked local_search_latency -- --ignored --nocapture
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.2.3-arm64.zip.sha256
-gpg --verify Searchlight-0.2.3-arm64.zip.asc Searchlight-0.2.3-arm64.zip
+shasum -a 256 -c Searchlight-0.3.0-arm64.zip.sha256
+gpg --verify Searchlight-0.3.0-arm64.zip.asc Searchlight-0.3.0-arm64.zip
 ```
 
 ## Build locally
