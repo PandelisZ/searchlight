@@ -21,5 +21,5 @@ codesign --verify --strict --verbose "$app"
 plist="$app/Contents/Info.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" == "$version" ]]
 [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" == dev.searchlight.launcher ]]
-lipo -verify_arch arm64 "$app/Contents/MacOS/searchlight"
+lipo "$app/Contents/MacOS/searchlight" -verify_arch arm64
 echo "Verified $file  $actual"

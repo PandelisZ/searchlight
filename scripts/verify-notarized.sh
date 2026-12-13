@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 ditto -x -k "$archive" "$tmp"
 app="$tmp/Searchlight.app"
 [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist") == "$version" ]]
-lipo -verify_arch arm64 "$app/Contents/MacOS/searchlight"
+lipo "$app/Contents/MacOS/searchlight" -verify_arch arm64
 codesign --verify --strict --verbose --test-requirement="=anchor apple generic and identifier \"dev.searchlight.launcher\" and certificate leaf[subject.OU] = \"$team\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists" "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose=4 "$app"
