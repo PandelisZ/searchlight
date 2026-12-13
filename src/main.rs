@@ -357,16 +357,35 @@ impl Render for Launcher {
                             div()
                                 .id("agents")
                                 .role(Role::Button)
-                                .aria_label("Toggle agent search")
-                                .cursor_pointer()
-                                .rounded(px(5.))
-                                .px_2()
-                                .hover(|d| d.bg(rgba(0xffffff1a)))
-                                .child(if self.prefs.agents {
-                                    "Agents on  ⌘J"
+                                .aria_label(if self.prefs.agents {
+                                    "Agent search on, Command J to disable"
                                 } else {
-                                    "Agents off  ⌘J"
+                                    "Agent search off, Command J to enable"
                                 })
+                                .cursor_pointer()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .h(px(27.))
+                                .rounded(px(7.))
+                                .px_2()
+                                .border_1()
+                                .border_color(rgba(0xffffff18))
+                                .when(self.prefs.agents, |d| {
+                                    d.bg(rgba(0x155acb70))
+                                        .border_color(rgba(0x589eff99))
+                                        .text_color(rgb(0xe3f1ff))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .hover(|d| d.bg(rgba(0x216ee9a0)))
+                                        .child(div().size(px(7.)).rounded_full().bg(rgb(0x80cfff)))
+                                })
+                                .when(!self.prefs.agents, |d| d.hover(|d| d.bg(rgba(0xffffff1a))))
+                                .child(if self.prefs.agents {
+                                    "Agent search on"
+                                } else {
+                                    "Agent search off"
+                                })
+                                .child(div().font_weight(FontWeight::NORMAL).child("⌘J"))
                                 .on_click(cx.listener(|this, _, _, cx| this.toggle_agents(cx))),
                         )
                         .child(cap("↑"))

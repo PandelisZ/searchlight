@@ -233,9 +233,9 @@ impl Launcher {
                     .child(button(
                         10,
                         if self.prefs.agents {
-                            "Agents on   ⌘J"
+                            "●  Agent search on   ⌘J"
                         } else {
-                            "Agents off   ⌘J"
+                            "Agent search off   ⌘J"
                         },
                         self.prefs.agents,
                     ))
