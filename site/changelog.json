@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.6.1",
+    "notarized": true,
+    "date": "2026-12-13",
+    "title": "Find newly installed apps right away",
+    "summary": "Install an app and start typing. Searchlight watches both Applications folders and updates the results while you search, even with agent search off.",
+    "changes": [
+      "The download is now signed by L6 Software LTD and notarized by Apple.",
+      "Opening the launcher checks for missed changes in the background. You no longer have to wait for the 30-second refresh.",
+      "Click a switch or its label to change a setting. A green track and a sliding white thumb show what’s on.",
+      "Use `Tab` or the arrow keys to move between controls. Press `Space` or `Return` to toggle once, even if you hold the key down.",
+      "Open at login still shows an approval link when macOS needs your permission."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-13",
     "title": "Find files by what’s inside",

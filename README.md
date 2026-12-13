@@ -24,7 +24,7 @@ open -a Searchlight
 
 [Review the cask](https://github.com/PandelisZ/homebrew-tap/blob/main/Casks/searchlight.rb) before trusting it. Skip the trust command on older Homebrew versions that don’t support it.
 
-The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS may block the downloaded build. You can build locally using the instructions below. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
+Starting with v0.6.1, Searchlight is signed with the Developer ID of L6 Software LTD and notarized by Apple. The notarization ticket is attached to the app. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
 Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#running-threads), **⌘F** to browse files, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
 
@@ -123,9 +123,11 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.6.0-arm64.zip.sha256
-gpg --verify Searchlight-0.6.0-arm64.zip.asc Searchlight-0.6.0-arm64.zip
+shasum -a 256 -c Searchlight-0.6.1-arm64.zip.sha256
+gpg --verify Searchlight-0.6.1-arm64.zip.asc Searchlight-0.6.1-arm64.zip
 ```
+
+After installation, run `spctl --assess --type execute --verbose=4 /Applications/Searchlight.app` to check that Gatekeeper accepts the app as `Notarized Developer ID`.
 
 ## Build locally
 
@@ -136,7 +138,14 @@ scripts/package.sh
 open target/dist/Searchlight.app
 ```
 
-For development use `cargo run --release --locked`. To sign with your own installed Developer ID, set `SIGNING_IDENTITY` when running the packaging script. Notarization is a separate step.
+For development use `cargo run --release --locked`. To sign with your own installed Developer ID, set `SIGNING_IDENTITY` when running the packaging script. For a distribution build, install a Developer ID Application certificate with its private key in Keychain. Set `APPLE_TEAM_ID` to the ten-character team ID and `APPLE_ID` to your developer account email. In Terminal run
+
+```sh
+xcrun notarytool store-credentials Searchlight --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID"
+APPLE_TEAM_ID="$APPLE_TEAM_ID" scripts/notarize.sh
+```
+
+Enter the app-specific password at the secure prompt. The release script submits the signed ZIP to Apple, staples the ticket and verifies the repacked archive before updating `target/dist`. GitHub Actions checks published releases using the public `APPLE_TEAM_ID` repository variable. The signing key stays in the Mac keychain.
 
 ## Using Searchlight
 
@@ -146,11 +155,11 @@ Searchlight runs in the macOS menu bar and stays out of the Dock and ⌘Tab swit
 
 With an empty query, Searchlight shows your five most recent apps first, followed by other running apps and then the rest of the catalog in alphabetical order. A dot marks each running app. Press Return to switch to it. Start typing to rank results by match quality. Clicking outside dismisses the panel and clears the query.
 
-Searchlight tracks app switches in memory. On startup it uses the frontmost app and launch times to seed the list. It includes running and recent apps outside `/Applications` without scanning their parent folders. Quitting Searchlight clears the history.
+Searchlight tracks app switches in memory. On startup it uses the frontmost app and launch times to seed the list. It includes running and recent apps outside the two Applications folders without scanning their parent folders. Quitting Searchlight clears the history.
 
 Use ⌥⌫ to delete the previous word and ⌘⌫ to delete back to the start. With the cursor at the end, ⌘⌫ clears the search. Move by word with ⌥← or ⌥→, or jump to either end with ⌘← or ⌘→. Hold Shift to extend the selection. Double-click a word to select it or triple-click to select the whole query. Use ⌘Z to undo and ⇧⌘Z to redo.
 
-Searchlight builds its index in the background at startup and refreshes it every 30 seconds while running, even when hidden. Opening the panel uses the in-memory index. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
+Searchlight watches `/Applications` and `~/Applications` for installs, renames and removals, even when hidden. Opening the panel immediately uses the in-memory results and checks both folders again in the background. App discovery runs independently of agent history. A 30-second scan catches missed changes. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
 
 Run `cargo test` to check ranking and discovery. The text editor in src/input.rs is adapted from the GPUI input example under LICENSE-GPUI.
 

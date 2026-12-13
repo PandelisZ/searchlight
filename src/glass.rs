@@ -218,6 +218,57 @@ struct IconLayers {
     parent: Retained<CALayer>,
     slots: Vec<(Retained<CALayer>, u64)>,
     used: usize,
+    switches: Vec<Switch>,
+}
+
+// The adaptive ink mask would turn both the green track and white thumb
+// into the same color. Keep their layers alongside the unfiltered app icons.
+struct Switch {
+    track: Retained<CALayer>,
+    thumb: Retained<CALayer>,
+    on: Option<bool>,
+}
+
+impl Switch {
+    fn new(parent: &CALayer) -> Self {
+        let track = CALayer::layer();
+        let thumb = CALayer::layer();
+        thumb.setBackgroundColor(Some(&NSColor::whiteColor().CGColor()));
+        thumb.setShadowOpacity(0.24);
+        thumb.setShadowRadius(1.5);
+        thumb.setShadowOffset(NSSize::new(0., -1.));
+        track.addSublayer(&thumb);
+        parent.addSublayer(&track);
+        Self {
+            track,
+            thumb,
+            on: None,
+        }
+    }
+
+    fn paint(&mut self, frame: NSRect, on: bool, motion: bool) {
+        let NSSize { width, height } = frame.size;
+        let diameter = height - 4.;
+        self.track.setHidden(false);
+        self.track.setFrame(frame);
+        self.track.setCornerRadius(height / 2.);
+        self.thumb.setCornerRadius(diameter / 2.);
+        if self.on != Some(on) {
+            CATransaction::setDisableActions(!motion || self.on.is_none());
+            CATransaction::setAnimationDuration(0.17);
+            let color = if on {
+                NSColor::systemGreenColor()
+            } else {
+                NSColor::colorWithWhite_alpha(0.45, 0.58)
+            };
+            self.track.setBackgroundColor(Some(&color.CGColor()));
+            self.thumb.setFrame(NSRect::new(
+                NSPoint::new(if on { width - diameter - 2. } else { 2. }, 2.),
+                NSSize::new(diameter, diameter),
+            ));
+            self.on = Some(on);
+        }
+    }
 }
 impl Artwork {
     fn new(parent: Retained<CALayer>, adaptive: Option<InkMask>) -> Self {
@@ -226,6 +277,7 @@ impl Artwork {
             adaptive,
             slots: vec![],
             used: 0,
+            switches: vec![],
         })))
     }
     pub fn begin(&self) -> impl IntoElement + use<> {
@@ -249,12 +301,44 @@ impl Artwork {
                 for (layer, _) in &pool.slots[..pool.used] {
                     layer.setHidden(true);
                 }
+                for switch in &pool.switches {
+                    switch.track.setHidden(true);
+                }
                 pool.used = 0;
                 CATransaction::commit();
             },
         )
         .absolute()
         .size_full()
+    }
+    pub fn switch(&self, index: usize, on: bool, motion: bool) -> impl IntoElement + use<> {
+        let icons = self.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, _, _| {
+                let mut pool = icons.0.borrow_mut();
+                let IconLayers {
+                    parent, switches, ..
+                } = &mut *pool;
+                CATransaction::begin();
+                CATransaction::setDisableActions(true);
+                while switches.len() <= index {
+                    switches.push(Switch::new(parent));
+                }
+                let num = |p: Pixels| f64::from(f32::from(p));
+                let frame = NSRect::new(
+                    NSPoint::new(
+                        num(bounds.left()),
+                        parent.bounds().size.height - num(bounds.bottom()),
+                    ),
+                    NSSize::new(num(bounds.size.width), num(bounds.size.height)),
+                );
+                switches[index].paint(frame, on, motion);
+                CATransaction::commit();
+            },
+        )
+        .w(px(42.))
+        .h(px(25.))
     }
     pub fn artwork(&self, icon: Arc<Image>) -> impl IntoElement + use<> {
         let icons = self.clone();

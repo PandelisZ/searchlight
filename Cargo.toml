@@ -1,6 +1,6 @@
 [package]
 name = "searchlight"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 
 [dependencies]
@@ -30,5 +30,6 @@ libc = "0.2"
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["CALayer", "CATransaction", "objc2-core-foundation"] }
 raw-window-handle = "0.6"
 image = { version = "0.25", default-features = false, features = ["png"] }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 [profile.dev]
 debug = 0

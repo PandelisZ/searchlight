@@ -195,9 +195,19 @@ fn visit(dir: &Path, entries: &mut Vec<Entry>) {
         }
     }
 }
-pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
+pub fn app_roots() -> Vec<PathBuf> {
+    let mut roots = vec![PathBuf::from("/Applications")];
+    if let Some(home) = std::env::home_dir() {
+        roots.push(home.join("Applications"));
+    }
+    roots
+}
+
+pub fn applications(roots: &[PathBuf], extra: &[PathBuf]) -> Vec<Entry> {
     let mut entries = vec![];
-    visit(Path::new("/Applications"), &mut entries);
+    for root in roots {
+        visit(root, &mut entries);
+    }
     // Only include specific regular apps reported by macOS outside /Applications.
     // Checking paths and fetching their icons stays on the index worker.
     for path in extra {
@@ -206,6 +216,12 @@ pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
         }
     }
     entries.sort_by(|a, b| a.key.cmp(&b.key).then(a.path.cmp(&b.path)));
+    entries
+}
+
+#[cfg(test)]
+pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
+    let mut entries = applications(&app_roots(), extra);
     crate::projects::append(&mut entries, prefs.sources());
     entries
 }

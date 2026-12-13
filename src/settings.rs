@@ -212,7 +212,7 @@ impl Launcher {
                 self.cursor = (self.cursor + CONTROL_COUNT - 1) % CONTROL_COUNT
             }
             "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % CONTROL_COUNT,
-            "enter" | "space" => return self.choose(self.cursor, w, cx),
+            "enter" | "space" if !e.is_held => return self.choose(self.cursor, w, cx),
             _ => return,
         }
         cx.notify();
@@ -222,19 +222,11 @@ impl Launcher {
             div()
                 .id(("setting", i))
                 .role(Role::Button)
-                .aria_label(SharedString::from(format!(
-                    "{} {}",
-                    match i {
-                        4 => "Codex projects and threads",
-                        5 => "Claude Code projects and threads",
-                        6 => "Files and artifacts in local session history",
-                        7 => "Search inside local files",
-                        8 => "Animate transitions",
-                        LOGIN => "Open at login",
-                        _ => "",
-                    },
-                    label
-                )))
+                .aria_label(if i == LOGIN {
+                    SharedString::from(format!("Open at login, {label}"))
+                } else {
+                    SharedString::from(label)
+                })
                 .cursor_pointer()
                 .rounded_full()
                 .when(active, |d| d.font_weight(FontWeight::SEMIBOLD))
@@ -249,6 +241,29 @@ impl Launcher {
                 .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
         };
         let row = || div().flex().items_center().justify_between().gap_2();
+        let switch = |i: usize, label: &'static str, on: bool| {
+            row()
+                .id(("setting", i))
+                .role(Role::Switch)
+                .aria_label(label)
+                .aria_toggled(on.into())
+                .cursor_pointer()
+                .child(label)
+                .child(
+                    div()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if i == self.cursor {
+                            t.ink
+                        } else {
+                            t.ink.opacity(0.)
+                        })
+                        .p(px(3.))
+                        .hover(|d| d.border_color(t.secondary))
+                        .child(self.icons.switch(i - KEYS.len(), on, self.prefs.motion)),
+                )
+                .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
+        };
         let dim = t.secondary;
         div()
             .track_focus(&self.panel_focus)
@@ -304,19 +319,18 @@ impl Launcher {
                         ]
                         .into_iter()
                         .enumerate()
-                        .map(|(i, (label, on))| {
-                            row().child(label).child(button(
-                                i + 4,
-                                if on { "On" } else { "Off" },
-                                on,
-                            ))
-                        }),
+                        .map(|(i, (label, on))| switch(i + KEYS.len(), label, on)),
                     )
-                    .child(row().child("Open at login").child(button(
-                        LOGIN,
-                        self.login.label(),
-                        self.login == login::State::On,
-                    ))),
+                    .child(match self.login {
+                        login::State::On | login::State::Off => {
+                            switch(LOGIN, "Open at login", self.login == login::State::On)
+                                .into_any_element()
+                        }
+                        login::State::Approval | login::State::Unavailable => row()
+                            .child("Open at login")
+                            .child(button(LOGIN, self.login.label(), false))
+                            .into_any_element(),
+                    }),
             )
             .child(
                 div()

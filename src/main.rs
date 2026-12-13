@@ -64,7 +64,7 @@ struct Launcher {
     cursor: usize,
     status: Option<String>,
     epoch: usize,
-    requests: std::sync::mpsc::Sender<index::Request>,
+    requests: index::Requests,
 }
 impl Launcher {
     fn empty_message(&self) -> &'static str {
@@ -427,9 +427,15 @@ impl Launcher {
                 self.apps[id].thread().map(str::to_owned),
             )
         });
+        // Follow a newly discovered best match when the default row is active.
+        let follow_first = self.selected == 0
+            && self.files.is_none()
+            && self.threads.is_none()
+            && !self.query.trim().is_empty();
         self.apps = apps;
         self.refresh(cx);
-        if let Some((path, url, thread)) = selected
+        if !follow_first
+            && let Some((path, url, thread)) = selected
             && let Some(i) = self.hits.iter().position(|&id| {
                 self.apps[id].path == path
                     && self.apps[id].url == url
@@ -1176,6 +1182,7 @@ fn main() {
                         } else {
                             cx.activate(true);
                             w.activate_window();
+                            view.requests.check_apps();
                             if command == Command::Show {
                                 view.show_search(w, cx);
                             } else if command == Command::Settings && !view.panel {
