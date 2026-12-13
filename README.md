@@ -29,8 +29,8 @@ Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **�
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.2.1-arm64.zip.sha256
-gpg --verify Searchlight-0.2.1-arm64.zip.asc Searchlight-0.2.1-arm64.zip
+shasum -a 256 -c Searchlight-0.2.2-arm64.zip.sha256
+gpg --verify Searchlight-0.2.2-arm64.zip.asc Searchlight-0.2.2-arm64.zip
 ```
 
 ## Build locally
@@ -47,6 +47,8 @@ For development use `cargo run --release --locked`. To sign with your own instal
 ## Using Searchlight
 
 Option-Space toggles the panel. Type to filter, use ↑ and ↓ to select, Return or click to open, Escape to dismiss, Command-R to rescan and Command-Q to quit. If another app owns the selected shortcut, the launcher exits when dismissed.
+
+Use ⌥⌫ to delete the previous word and ⌘⌫ to delete back to the start. With the cursor at the end, ⌘⌫ clears the search. Move by word with ⌥← or ⌥→, or jump to either end with ⌘← or ⌘→. Hold Shift to extend the selection. Double-click a word to select it or triple-click to select the whole query. Use ⌘Z to undo and ⇧⌘Z to redo.
 
 Searchlight builds its index in the background at startup and refreshes it every 30 seconds while running, even when hidden. Opening the panel uses the in-memory index. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
 

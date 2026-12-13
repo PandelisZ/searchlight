@@ -16,6 +16,7 @@ use gpui::*;
 
 struct Launcher {
     field: Entity<input::TextInput>,
+    lens: std::sync::Arc<RenderImage>,
     apps: index::Snapshot,
     query: SharedString,
     hits: Vec<usize>,
@@ -280,10 +281,21 @@ impl Render for Launcher {
                                                         .h(px(48.))
                                                         .px_3()
                                                         .gap_3()
-                                                        .rounded(px(10.))
+                                                        .rounded(px(12.))
+                                                        .relative()
                                                         .cursor_pointer()
                                                         .when(active, |d| {
                                                             d.bg(t.selected)
+                                                                .child(
+                                                                    img(this.lens.clone())
+                                                                        .absolute()
+                                                                        .top_0()
+                                                                        .left_0()
+                                                                        .size_full()
+                                                                        .object_fit(
+                                                                            ObjectFit::Fill,
+                                                                        ),
+                                                                )
                                                                 .font_weight(FontWeight::SEMIBOLD)
                                                         })
                                                         .when(!active, |d| {
@@ -490,6 +502,7 @@ fn main() {
                     .detach();
                     Launcher {
                         field,
+                        lens: glass::lens(),
                         apps: Default::default(),
                         query: "".into(),
                         hits: vec![],

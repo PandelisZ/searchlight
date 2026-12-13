@@ -9,10 +9,11 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub const RADIUS: f32 = 24.;
 
-// Leave the refractive rim exposed and reach full blur before the text starts.
-fn frost_alpha(inset: f64) -> f64 {
-    let t = ((inset - 2.) / 17.).clamp(0., 1.);
-    t * t * (3. - 2. * t)
+// Mix the live, untinted AppKit blur with clear glass. This mask affects only
+// the backdrop filter, so it softens detail without darkening the panel.
+fn blur_mix(inset: f64) -> f64 {
+    let t = ((inset - 2.) / 22.).clamp(0., 1.);
+    0.89 * t * t * (3. - 2. * t)
 }
 
 fn frost_mask() -> Retained<NSImage> {
@@ -22,16 +23,16 @@ fn frost_mask() -> Retained<NSImage> {
     let side = cap * 2. + 2.;
     let draw = block2::RcBlock::new(move |_: NSRect| {
         let mut previous = 0.;
-        for step in 1..=38 {
+        for step in 1..=48 {
             let inset = f64::from(step) * 0.5;
-            let opacity = frost_alpha(inset);
+            let mix = blur_mix(inset);
             // Source-over compositing of nested rounded rectangles.
-            NSColor::colorWithWhite_alpha(0., (opacity - previous) / (1. - previous)).setFill();
+            NSColor::colorWithWhite_alpha(0., (mix - previous) / (1. - previous)).setFill();
             let size = side - 2. * inset;
             let rect = NSRect::new(NSPoint::new(inset, inset), NSSize::new(size, size));
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, cap - inset, cap - inset)
                 .fill();
-            previous = opacity;
+            previous = mix;
         }
         Bool::YES
     });
@@ -105,13 +106,72 @@ impl Theme {
     }
 }
 
+// Shade the fixed-size selection once at Retina resolution. GPUI reuses the
+// texture for each row. Only the rim carries dispersion, never the text.
+pub fn lens() -> std::sync::Arc<gpui::RenderImage> {
+    let pixels = image::RgbaImage::from_fn(1284, 96, |x, y| {
+        let x = (x as f32 + 0.5) * 0.5 - 321.;
+        let y = (y as f32 + 0.5) * 0.5 - 24.;
+        let dx = x.abs() - 309.;
+        let dy = y.abs() - 12.;
+        let depth = 12. - dx.max(0.).hypot(dy.max(0.)) - dx.max(dy).min(0.);
+        if !(-0.25..9.).contains(&depth) {
+            return image::Rgba([0; 4]);
+        }
+        let u = x / 321.;
+        let v = y / 24.;
+        let corner = u.abs().powi(8);
+        let glint = (0.5 + 0.5 * (u * 5.2 + v * 1.9).sin()).powi(3);
+        let incidence = (0.14 + 0.65 * corner + 0.5 * glint).min(1.);
+        let band = |center: f32, width: f32| (-((depth - center) / width).powi(2)).exp();
+        let edge = band(0.55, 0.52) * (0.32 + 0.4 * glint);
+        let spread = (0.4 + 0.5 * corner) * (u * 3.6 - v * 1.4).cos();
+        let focus = 2.1 + 1.4 * corner + 0.45 * (u * 8.).sin();
+        let reflection =
+            edge + incidence * (0.12 * band(focus, 1.1) + 0.1 * band(focus + 0.8, 2.4));
+        let channel = |shift: f32| {
+            reflection + incidence * 0.28 * band(focus + shift * spread, 1.05 + corner * 0.35)
+        };
+        let (r, g, b) = (channel(1.), channel(0.), channel(-1.));
+        let coverage = (depth * 2. + 0.5).clamp(0., 1.);
+        let alpha = (r.max(g).max(b) + 0.18 * band(1.3, 0.7)).min(1.);
+        let byte = |c: f32| (255. * c / alpha.max(0.001)).round() as u8;
+        // RenderImage expects straight-alpha BGRA.
+        image::Rgba([
+            byte(b),
+            byte(g),
+            byte(r),
+            (255. * alpha * coverage).round() as u8,
+        ])
+    });
+    std::sync::Arc::new(gpui::RenderImage::new([image::Frame::new(pixels)]))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn clear_rim_and_frosted_content() {
-        assert_eq!(super::frost_alpha(2.), 0.);
-        assert_eq!(super::frost_alpha(10.5), 0.5);
-        assert_eq!(super::frost_alpha(19.), 1.);
-        assert_eq!(super::frost_alpha(180.), 1.);
+        assert_eq!(super::blur_mix(2.), 0.);
+        assert_eq!(super::blur_mix(13.), 0.445);
+        assert_eq!(super::blur_mix(24.), 0.89);
+        assert_eq!(super::blur_mix(180.), 0.89);
+    }
+
+    #[test]
+    fn lens_keeps_text_clear_and_limits_color_fringes() {
+        let lens = super::lens();
+        let pixels = lens.as_bytes(0).unwrap();
+        let mut peak = 0;
+        for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % 1284, i / 1284);
+            if (24..1260).contains(&x) && (24..72).contains(&y) {
+                assert_eq!(pixel[3], 0);
+            }
+            // Measure the visible difference after compositing over neutral glass.
+            let rgb = &pixel[..3];
+            let delta = rgb.iter().max().unwrap() - rgb.iter().min().unwrap();
+            peak = peak.max(u16::from(delta) * u16::from(pixel[3]) / 255);
+        }
+        assert!((1..=64).contains(&peak), "peak channel separation {peak}");
     }
 }

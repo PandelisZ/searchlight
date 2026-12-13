@@ -1,6 +1,6 @@
 [package]
 name = "searchlight"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 
 [dependencies]
@@ -20,5 +20,6 @@ percent-encoding = "2"
 serde = { version="1", features=["derive"] }
 block2 = "0.6"
 raw-window-handle = "0.6"
+image = { version = "0.25", default-features = false }
 [profile.dev]
 debug = 0
