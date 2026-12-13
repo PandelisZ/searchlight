@@ -98,8 +98,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.5.0-arm64.zip.sha256
-gpg --verify Searchlight-0.5.0-arm64.zip.asc Searchlight-0.5.0-arm64.zip
+shasum -a 256 -c Searchlight-0.5.1-arm64.zip.sha256
+gpg --verify Searchlight-0.5.1-arm64.zip.asc Searchlight-0.5.1-arm64.zip
 ```
 
 ## Build locally
@@ -115,7 +115,9 @@ For development use `cargo run --release --locked`. To sign with your own instal
 
 ## Using Searchlight
 
-Option-Space toggles the panel. Type to filter, use ↑ and ↓ to select, Return or click to open, Escape to dismiss, Command-R to rescan and Command-Q to quit. If another app owns the selected shortcut, the launcher exits when dismissed.
+Option-Space toggles the panel. Type to filter, use ↑ and ↓ to select, Return or click to open, Escape to dismiss, Command-R to rescan and Command-Q to quit.
+
+Searchlight runs in the macOS menu bar and stays out of the Dock and ⌘Tab switcher. Click the magnifying glass with a star to **Show Searchlight**, open **Settings…** or **Quit Searchlight**. If another app owns your shortcut, use the menu to choose a new one in Settings.
 
 With an empty query, Searchlight shows your five most recent apps first, followed by other running apps and then the rest of the catalog in alphabetical order. A dot marks each running app. Press Return to switch to it. Start typing to rank results by match quality. Clicking outside dismisses the panel and clears the query.
 
@@ -151,7 +153,7 @@ Claude Code folders come from ~/.claude.json project keys and Claude Desktop ses
 2. To use ⌘ Space, click **Spotlight shortcuts**. If macOS opens only Keyboard, choose Keyboard Shortcuts → Spotlight. Disable “Show Spotlight search” or assign it a different shortcut.
 3. Return to Searchlight and select ⌘ Space. If another app already uses it, change that binding or choose a different preset. To undo the change, choose ⌥ Space here first and restore Spotlight’s binding in macOS.
 4. Turn Codex, Claude Code, file history or animation on or off as desired. Settings save locally in ~/Library/Application Support/Searchlight/settings.json. Tab and arrow keys select controls, Return activates them, and Escape returns to search.
-5. To start Searchlight automatically, turn on **Open at login** in Searchlight Settings. If you see **Allow in macOS**, select it and approve Searchlight in Login Items. Use the signed app bundle for this feature. At login, Searchlight starts in the background unless the global shortcut is unavailable. Opening the app manually still shows the launcher.
+5. To start Searchlight automatically, turn on **Open at login** in Searchlight Settings. If you see **Allow in macOS**, select it and approve Searchlight in Login Items. Use the signed app bundle for this feature. At login, Searchlight starts in the background. Opening the app manually still shows the launcher.
 
 See the [UX audit](AUDIT.md) and [release benchmarks](#benchmarks).
 

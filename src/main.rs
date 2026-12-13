@@ -6,7 +6,9 @@ mod index;
 mod login;
 mod recent;
 mod settings;
+mod status;
 use settings::Prefs;
+use status::Command;
 mod catalog;
 mod input;
 mod projects;
@@ -374,7 +376,7 @@ impl Launcher {
             self.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
         }
     }
-    fn dismiss(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    fn show_search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.alias_editor = None;
         if self.panel {
             self.toggle_panel(w, cx)
@@ -385,13 +387,12 @@ impl Launcher {
         if self.threads.is_some() {
             self.toggle_threads(w, cx);
         }
-        if self.shortcut {
-            self.other_field.update(cx, |f, cx| f.reset(w, cx));
-            self.field.update(cx, |f, cx| f.reset(w, cx));
-            cx.hide();
-        } else {
-            cx.quit()
-        }
+    }
+    fn dismiss(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.show_search(w, cx);
+        self.other_field.update(cx, |f, cx| f.reset(w, cx));
+        self.field.update(cx, |f, cx| f.reset(w, cx));
+        cx.hide();
     }
     fn launch(&mut self, i: usize, parent: bool, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.hits.get(i) {
@@ -941,18 +942,25 @@ impl Render for Launcher {
     }
 }
 fn main() {
-    gpui_platform::application().run(|cx| {
+    // On macOS this selects Accessory before AppKit starts, keeping GPUI windows usable.
+    let app = gpui_platform::application().with_windowing(WindowingRequest::Headless);
+    let (tx, rx) = async_channel::unbounded();
+    let reopen = tx.clone();
+    app.on_reopen(move |_| {
+        let _ = reopen.try_send(Command::Show);
+    });
+    app.run(move |cx| {
+        let status_item = status::install(tx.clone());
         let changes = recent::observe();
         let activity = recent::Activity::current();
         input::bind(cx);
         let prefs = Prefs::load();
         let manager = GlobalHotKeyManager::new().ok();
         let shortcut = manager.as_ref().is_some_and(|m| prefs.register(m));
-        let hidden = shortcut && login::launched_at_login();
-        let (tx, rx) = async_channel::bounded(1);
+        let hidden = login::launched_at_login();
         GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
             if e.state == HotKeyState::Pressed {
-                let _ = tx.try_send(());
+                let _ = tx.try_send(Command::Toggle);
             }
         }));
         let bounds = Bounds::centered(None, size(px(660.), px(538.)), cx);
@@ -982,7 +990,7 @@ fn main() {
                     cx.observe_window_activation(w, |this, w, cx| {
                         if !w.is_window_active() {
                             this.dismiss(w, cx);
-                            debug_assert!(this.field.read(cx).content.is_empty() || !this.shortcut);
+                            debug_assert!(this.field.read(cx).content.is_empty());
                         }
                     })
                     .detach();
@@ -1050,18 +1058,29 @@ fn main() {
             },
         );
         cx.spawn(async move |cx| {
+            let _status_item = status_item;
             let handle = opening.await?;
             if !hidden {
                 cx.update(|cx| cx.activate(true));
             }
-            while rx.recv().await.is_ok() {
+            while let Ok(command) = rx.recv().await {
+                if command == Command::Quit {
+                    cx.update(|cx| cx.quit());
+                    break;
+                }
                 cx.update(|cx| {
                     handle.update(cx, |view, w, cx| {
-                        if w.is_window_active() {
+                        if command == Command::Toggle && w.is_window_active() {
                             view.dismiss(w, cx)
                         } else {
                             cx.activate(true);
                             w.activate_window();
+                            if command == Command::Show {
+                                view.show_search(w, cx);
+                            } else if command == Command::Settings && !view.panel {
+                                view.alias_editor = None;
+                                view.toggle_panel(w, cx);
+                            }
                             view.epoch += 1;
                             view.refresh(cx);
                             if view.panel {

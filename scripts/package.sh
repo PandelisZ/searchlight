@@ -9,6 +9,10 @@ archive="Searchlight-$version-$(uname -m).zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp assets/AppIcon.icns assets/Assets.car LICENSE-GPUI "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print LSUIElement' "$app/Contents/Info.plist")" != true ]]; then
+  echo "Searchlight must launch as a menu bar app (LSUIElement)" >&2
+  exit 1
+fi
 install -m 755 target/release/searchlight "$app/Contents/MacOS/searchlight"
 minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' Info.plist)
 binary_minimum=$(xcrun vtool -show-build "$app/Contents/MacOS/searchlight" | awk '/minos/ {print $2}')
