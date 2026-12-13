@@ -16,5 +16,5 @@ if [[ $identity != - ]]; then options+=(--timestamp); fi
 codesign "${options[@]}" "$app"
 codesign --verify --strict --verbose "$app"
 cd target/dist
-ditto -c -k --keepParent Searchlight.app "$archive"
+ditto -c -k --norsrc --noextattr --keepParent Searchlight.app "$archive"
 shasum -a 256 "$archive" > "$archive.sha256"

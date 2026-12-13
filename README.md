@@ -19,6 +19,15 @@ The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS ma
 
 Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
 
+## Verify the download
+
+The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
+
+```sh
+shasum -a 256 -c Searchlight-0.1.0-arm64.zip.sha256
+gpg --verify Searchlight-0.1.0-arm64.zip.asc Searchlight-0.1.0-arm64.zip
+```
+
 ## Build locally
 
 Install the macOS command line tools and current stable Rust. From the repository root run
