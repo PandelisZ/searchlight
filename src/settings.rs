@@ -176,7 +176,7 @@ impl Launcher {
         }
         cx.notify();
     }
-    pub fn settings(&self, cx: &mut Context<Self>) -> Div {
+    pub fn settings(&self, t: Theme, cx: &mut Context<Self>) -> Div {
         let button = |i: usize, label: &'static str, active: bool| {
             div()
                 .id(("setting", i))
@@ -192,27 +192,20 @@ impl Launcher {
                     label
                 )))
                 .cursor_pointer()
-                .rounded(px(8.))
+                .rounded_full()
+                .when(active, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .px_3()
                 .py_1()
                 .text_size(px(14.))
                 .border_1()
-                .border_color(if i == self.cursor {
-                    rgba(0x91c8ffff)
-                } else {
-                    rgba(0xffffff20)
-                })
-                .bg(if active {
-                    rgba(0x245fb5bb)
-                } else {
-                    rgba(0xffffff0d)
-                })
-                .hover(|d| d.bg(rgba(0x5b94ee55)))
+                .border_color(if i == self.cursor { t.ink } else { t.line })
+                .bg(if active { t.selected } else { t.subtle })
+                .hover(|d| d.bg(t.ink.opacity(if active { 0.26 } else { 0.12 })))
                 .child(label)
                 .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
         };
         let row = || div().flex().items_center().justify_between().gap_2();
-        let dim = rgb(0xabb0bb);
+        let dim = t.secondary;
         div()
             .track_focus(&self.panel_focus)
             .size_full()
@@ -268,7 +261,7 @@ impl Launcher {
             .child(
                 div()
                     .rounded(px(12.))
-                    .bg(rgba(0x85ade111))
+                    .bg(t.subtle)
                     .p_3()
                     .flex()
                     .flex_col()

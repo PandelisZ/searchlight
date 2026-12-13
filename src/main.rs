@@ -1,3 +1,5 @@
+mod glass;
+use glass::Theme;
 mod index;
 mod recent;
 mod settings;
@@ -31,7 +33,6 @@ struct Launcher {
     status: Option<String>,
     epoch: usize,
     requests: std::sync::mpsc::Sender<Prefs>,
-    mark: std::sync::Arc<Image>,
 }
 impl Launcher {
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -137,35 +138,61 @@ impl Launcher {
         cx.notify();
     }
 }
-fn cap(s: &'static str) -> Div {
+fn magnifier(color: Rgba) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, w, _| {
+            let origin = bounds.origin;
+            w.paint_quad(
+                outline(
+                    Bounds::new(origin, size(px(17.), px(17.))),
+                    color,
+                    BorderStyle::Solid,
+                )
+                .corner_radii(px(8.5))
+                .border_widths(px(2.)),
+            );
+            let mut handle = PathBuilder::stroke(px(2.5));
+            handle.move_to(origin + point(px(14.), px(14.)));
+            handle.line_to(origin + point(px(21.), px(21.)));
+            if let Ok(path) = handle.build() {
+                w.paint_path(path, color);
+            }
+        },
+    )
+    .size(px(22.))
+    .flex_none()
+}
+fn cap(s: &'static str, t: Theme) -> Div {
     div()
         .rounded(px(5.))
-        .bg(rgba(0xffffff15))
+        .bg(t.subtle)
         .border_1()
-        .border_color(rgba(0xffffff13))
+        .border_color(t.line)
         .px(px(6.))
         .text_size(px(12.))
-        .text_color(rgb(0xe2e4ed))
+        .text_color(t.ink)
         .child(s)
 }
 impl Render for Launcher {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let count = self.hits.len();
-        let rule = rgba(0xffffff19);
-        let muted = rgb(0xb4bac6);
+        let t = Theme::new(window.appearance());
+        let rule = t.line;
+        let muted = t.secondary;
         let shell = div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgba(0x020305ed))
-            .text_color(rgb(0xf9f9ff))
+            .bg(t.base.opacity(0.38))
+            .text_color(t.ink)
             .border_1()
-            .border_color(rgba(0xffffff35))
-            .rounded(px(16.))
+            .border_color(t.line)
+            .rounded(px(glass::RADIUS))
             .overflow_hidden()
             .on_key_down(cx.listener(Self::key));
         let content = if self.panel {
-            self.settings(cx)
+            self.settings(t, cx)
         } else {
             div()
                 .size_full()
@@ -180,7 +207,7 @@ impl Render for Launcher {
                         .h(px(72.))
                         .border_b_1()
                         .border_color(rule)
-                        .child(img(self.mark.clone()).size(px(39.)))
+                        .child(magnifier(t.secondary))
                         .child(self.field.clone())
                         .child(
                             div()
@@ -189,11 +216,11 @@ impl Render for Launcher {
                                 .aria_label("Searchlight settings")
                                 .cursor_pointer()
                                 .text_size(px(14.))
-                                .rounded(px(8.))
-                                .px_2()
+                                .rounded(px(16.))
+                                .px_3()
                                 .py_1()
-                                .bg(rgba(0xffffff10))
-                                .hover(|d| d.bg(rgba(0xffffff25)))
+                                .bg(t.subtle)
+                                .hover(|d| d.bg(t.hover))
                                 .child("Settings  ⌘,")
                                 .on_click(cx.listener(|this, _, w, cx| this.toggle_panel(w, cx))),
                         ),
@@ -257,11 +284,11 @@ impl Render for Launcher {
                                                         .rounded(px(10.))
                                                         .cursor_pointer()
                                                         .when(active, |d| {
-                                                            d.bg(rgba(0x7aa9ff36))
+                                                            d.bg(t.selected)
                                                                 .font_weight(FontWeight::SEMIBOLD)
                                                         })
                                                         .when(!active, |d| {
-                                                            d.hover(|d| d.bg(rgba(0xffffff10)))
+                                                            d.hover(|d| d.bg(t.subtle))
                                                         })
                                                         .child(
                                                             div()
@@ -335,7 +362,7 @@ impl Render for Launcher {
                         .gap_2()
                         .border_t_1()
                         .border_color(rule)
-                        .bg(rgba(0x00000018))
+                        .bg(t.base.opacity(0.05))
                         .text_color(muted)
                         .text_size(px(12.))
                         .child(
@@ -367,19 +394,19 @@ impl Render for Launcher {
                                 .items_center()
                                 .gap_2()
                                 .h(px(27.))
-                                .rounded(px(7.))
-                                .px_2()
+                                .rounded(px(14.))
+                                .px_3()
                                 .border_1()
-                                .border_color(rgba(0xffffff18))
+                                .border_color(t.line)
                                 .when(self.prefs.agents, |d| {
-                                    d.bg(rgba(0x155acb70))
-                                        .border_color(rgba(0x589eff99))
-                                        .text_color(rgb(0xe3f1ff))
+                                    d.bg(t.selected)
+                                        .border_color(t.ink.opacity(0.24))
+                                        .text_color(t.ink)
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .hover(|d| d.bg(rgba(0x216ee9a0)))
-                                        .child(div().size(px(7.)).rounded_full().bg(rgb(0x80cfff)))
+                                        .hover(|d| d.bg(t.ink.opacity(0.25)))
+                                        .child(div().size(px(7.)).rounded_full().bg(t.ink))
                                 })
-                                .when(!self.prefs.agents, |d| d.hover(|d| d.bg(rgba(0xffffff1a))))
+                                .when(!self.prefs.agents, |d| d.hover(|d| d.bg(t.hover)))
                                 .child(if self.prefs.agents {
                                     "Agent search on"
                                 } else {
@@ -388,10 +415,10 @@ impl Render for Launcher {
                                 .child(div().font_weight(FontWeight::NORMAL).child("⌘J"))
                                 .on_click(cx.listener(|this, _, _, cx| this.toggle_agents(cx))),
                         )
-                        .child(cap("↑"))
-                        .child(cap("↓"))
+                        .child(cap("↑", t))
+                        .child(cap("↓", t))
                         .child("Navigate")
-                        .child(cap("↵"))
+                        .child(cap("↵", t))
                         .child("Open"),
                 )
         };
@@ -429,12 +456,13 @@ fn main() {
             WindowOptions {
                 titlebar: None,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_background: WindowBackgroundAppearance::Blurred,
+                window_background: WindowBackgroundAppearance::Transparent,
                 is_resizable: false,
                 kind: WindowKind::PopUp,
                 ..Default::default()
             },
             move |w, cx| {
+                glass::install(w);
                 let field = input::create(cx);
                 w.focus(&field.focus_handle(cx), cx);
                 cx.new(|cx: &mut Context<Launcher>| {
@@ -481,10 +509,6 @@ fn main() {
                         status: None,
                         epoch: 0,
                         requests,
-                        mark: std::sync::Arc::new(Image::from_bytes(
-                            ImageFormat::Png,
-                            include_bytes!("../assets/mark.png").to_vec(),
-                        )),
                     }
                 })
             },

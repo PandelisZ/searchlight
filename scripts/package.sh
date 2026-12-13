@@ -10,6 +10,12 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp assets/AppIcon.icns assets/Assets.car LICENSE-GPUI "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 install -m 755 target/release/searchlight "$app/Contents/MacOS/searchlight"
+minimum=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' Info.plist)
+binary_minimum=$(xcrun vtool -show-build "$app/Contents/MacOS/searchlight" | awk '/minos/ {print $2}')
+if [[ "$binary_minimum" != "$minimum" ]]; then
+  echo "Binary requires macOS $binary_minimum but Info.plist specifies $minimum" >&2
+  exit 1
+fi
 identity=${SIGNING_IDENTITY:--}
 options=(--force --options runtime --sign "$identity")
 if [[ $identity != - ]]; then options+=(--timestamp); fi

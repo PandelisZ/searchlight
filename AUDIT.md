@@ -5,7 +5,7 @@ Reviewed the live launcher and settings on macOS on 13 December 2026.
 ## Findings and changes
 
 - The previous search bar had no discoverable preferences. The Settings button shows its keyboard shortcut. Command-comma opened the panel and Escape restored the search field in the live check.
-- The former charcoal panel had limited separation between secondary text and results. The new near-black glass surface uses a lighter blue selection, stronger selected text and a visible caret. Settings separate the selected shortcut fill from the keyboard focus outline.
+- The launcher uses native macOS glass with neutral selection fills, stronger selected text and a visible caret. Settings separate the selected shortcut fill from the keyboard focus outline.
 - The 145 ms slide and fade runs on panel changes. Typing and moving between results remain immediate. Settings can disable the transition.
 - Background refresh previously returned selection to the first row. Searchlight now restores the selected destination when it still exists.
 - The Spotlight link opened the specific shortcut sheet with Show Spotlight search selected as a listed command. No system shortcuts were modified. Keyboard settings provides a fallback.

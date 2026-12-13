@@ -8,7 +8,7 @@ A fast macOS launcher built in Rust with [GPUI](https://github.com/zed-industrie
 
 ## Install with Homebrew
 
-The prebuilt release targets Apple silicon.
+**Requires macOS Tahoe 26 or later.** The Homebrew build targets Apple silicon. Searchlight uses AppKit’s Clear glass material and follows the system light or dark appearance.
 
 ```sh
 brew tap pandelisz/tap
@@ -29,13 +29,13 @@ Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **�
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.1.2-arm64.zip.sha256
-gpg --verify Searchlight-0.1.2-arm64.zip.asc Searchlight-0.1.2-arm64.zip
+shasum -a 256 -c Searchlight-0.2.0-arm64.zip.sha256
+gpg --verify Searchlight-0.2.0-arm64.zip.asc Searchlight-0.2.0-arm64.zip
 ```
 
 ## Build locally
 
-Install the macOS command line tools and current stable Rust. From the repository root run
+Install Xcode 26 or newer with the macOS 26 SDK or later, and current stable Rust. From the repository root run
 
 ```sh
 scripts/package.sh
