@@ -11,9 +11,14 @@ A fast macOS launcher built in Rust with [GPUI](https://github.com/zed-industrie
 The prebuilt release targets Apple silicon.
 
 ```sh
+brew tap pandelisz/tap
+# Homebrew 7 and later, after reviewing the cask
+brew trust --cask pandelisz/tap/searchlight
 brew install --cask pandelisz/tap/searchlight
 open -a Searchlight
 ```
+
+[Review the cask](https://github.com/PandelisZ/homebrew-tap/blob/main/Casks/searchlight.rb) before trusting it. Skip the trust command on older Homebrew versions that don’t support it.
 
 The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS may block the downloaded build. You can build locally using the instructions below. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
