@@ -1,5 +1,5 @@
 // Session files are read only by the background indexer. Keep paths, titles and
-// routing metadata in memory. Never cache message bodies or open source files.
+// routing metadata in memory. The separate content worker never sees message bodies.
 use super::*;
 use crate::catalog::{Kind, Resource};
 use serde_json::Value;
@@ -147,6 +147,12 @@ impl Context<'_> {
             kind,
             thread: self.thread.clone(),
             local: path,
+            // Keep opening the published URL even when a local source can be indexed.
+            artifact_source: if kind == Kind::Artifact {
+                resolve(self.cwd, &keywords)
+            } else {
+                None
+            },
             keywords: keywords.to_lowercase(),
         }));
         entry
@@ -585,6 +591,15 @@ mod tests {
         let data = scan(Prefs::default());
         assert_eq!(search(&data, "artefacts trail").len(), 1);
         assert_eq!(search(&data, "artifacts map.tsx").len(), 1);
+        let artifact = data[search(&data, "artifacts map.tsx")[0]]
+            .resource
+            .as_ref()
+            .unwrap();
+        assert!(artifact.local.is_none());
+        assert_eq!(
+            artifact.content_path().unwrap(),
+            Path::new("/Work/Atlas/map.tsx")
+        );
         assert!(search(&data, "untrusted").is_empty());
         assert!(search(&data, "private").is_empty());
         assert_eq!(search(&data, "files atlas").len(), 4);

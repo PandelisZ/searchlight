@@ -1,6 +1,6 @@
 [package]
 name = "searchlight"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 
 [dependencies]
@@ -8,6 +8,11 @@ gpui = "0.3"
 gpui_platform = { version="0.3", features=["runtime_shaders","font-kit"] }
 unicode-segmentation = "1"
 fuzzy-matcher = "0.3"
+fst = "0.4"
+levenshtein_automata = { version = "0.2", features = ["fst_automaton"] }
+objc2-pdf-kit = { version = "0.3", default-features = false, features = ["std", "PDFDocument", "PDFPage"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.41"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = { version = "0.3", features = ["objc2-core-services"] }

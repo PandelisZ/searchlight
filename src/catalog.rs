@@ -23,7 +23,14 @@ pub struct Resource {
     pub kind: Kind,
     pub thread: Option<String>,
     pub local: Option<PathBuf>,
+    pub artifact_source: Option<PathBuf>,
     pub keywords: String,
+}
+
+impl Resource {
+    pub fn content_path(&self) -> Option<&PathBuf> {
+        self.local.as_ref().or(self.artifact_source.as_ref())
+    }
 }
 
 #[derive(Clone)]
@@ -72,6 +79,24 @@ impl Entry {
             s.starts_with("codex://threads/") || s.starts_with("claude://code/continue?session=")
         })
     }
+    pub fn matches_resource(&self, resource: &Resource, scope: &str, thread: Option<&str>) -> bool {
+        if thread.is_some_and(|t| self.thread() != Some(t)) {
+            return false;
+        }
+        match scope {
+            "" | "file" | "content" => true,
+            "source" => resource.kind == Kind::Source,
+            "artifact" | "artefact" => resource.kind == Kind::Artifact,
+            "codex" | "claude" => self.detail_key.starts_with(scope),
+            _ => false,
+        }
+    }
+    pub fn matches_metadata(&self, resource: &Resource, word: &str) -> bool {
+        self.key.contains(word)
+            || self.detail_key.contains(word)
+            || resource.keywords.contains(word)
+    }
+
     pub fn subtitle(&self, recent: bool, scoped: bool) -> String {
         if recent {
             return "Recent".into();
@@ -201,7 +226,7 @@ pub fn split_scope(query: &str, files_only: bool) -> Option<(&str, &str)> {
     let scope = first.trim_end_matches([':', 's']);
     let recognized = match scope {
         "app" | "project" | "thread" => !files_only,
-        "codex" | "claude" | "file" | "source" | "artifact" | "artefact" => true,
+        "content" | "codex" | "claude" | "file" | "source" | "artifact" | "artefact" => true,
         _ => false,
     };
     recognized.then_some((scope, rest.trim()))
@@ -223,7 +248,10 @@ fn rank(
     let matcher = SkimMatcherV2::default();
     let (scope, term) = split_scope(&q, files_only).unwrap_or(("", &q));
     let filtered = !scope.is_empty();
-    let file_scope = matches!(scope, "file" | "source" | "artifact" | "artefact");
+    let file_scope = matches!(
+        scope,
+        "content" | "file" | "source" | "artifact" | "artefact"
+    );
     let words: Vec<_> = term.split_whitespace().collect();
     let mut matches: Vec<_> = entries
         .iter()
@@ -232,16 +260,7 @@ fn rank(
             let detail = e.detail_key.as_str();
             let kind = detail.split(" · ").next().unwrap_or_default();
             if let Some(r) = &e.resource {
-                if thread.is_some_and(|t| e.thread() != Some(t))
-                    || (filtered
-                        && !match scope {
-                            "file" => true,
-                            "source" => r.kind == Kind::Source,
-                            "artifact" | "artefact" => r.kind == Kind::Artifact,
-                            "codex" | "claude" => kind.starts_with(scope),
-                            _ => false,
-                        })
-                {
+                if scope == "content" || !e.matches_resource(r, scope, thread) {
                     return None;
                 }
                 // Match tokens across filename, folder, project and thread title.
@@ -250,11 +269,7 @@ fn rank(
                     return None;
                 }
                 let named = e.key.contains(term);
-                if !named
-                    && !words
-                        .iter()
-                        .all(|w| e.key.contains(w) || detail.contains(w) || r.keywords.contains(w))
-                {
+                if !named && !words.iter().all(|w| e.matches_metadata(r, w)) {
                     return None;
                 }
                 return Some((

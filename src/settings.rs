@@ -40,6 +40,7 @@ pub struct Prefs {
     pub claude: bool,
     pub motion: bool,
     pub files: bool,
+    pub contents: bool,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -50,10 +51,19 @@ impl Default for Prefs {
             claude: true,
             motion: true,
             files: true,
+            contents: true,
         }
     }
 }
 impl Prefs {
+    pub fn search_contents(self) -> bool {
+        self.agents && self.files && self.contents && (self.codex || self.claude)
+    }
+    pub fn includes(self, entry: &catalog::Entry) -> bool {
+        (self.files || entry.resource.is_none())
+            && (self.codex || !entry.detail.starts_with("Codex "))
+            && (self.claude || !entry.detail.starts_with("Claude "))
+    }
     pub fn sources(self) -> Self {
         Self {
             codex: self.agents && self.codex,
@@ -89,7 +99,7 @@ const KEYS: [Binding; 4] = [
     Binding::Control,
     Binding::ShiftCommand,
 ];
-const LOGIN: usize = 8;
+const LOGIN: usize = 9;
 const SPOTLIGHT_LINK: usize = LOGIN + 1;
 const KEYBOARD_LINK: usize = SPOTLIGHT_LINK + 1;
 const DONE: usize = KEYBOARD_LINK + 1;
@@ -143,7 +153,8 @@ impl Launcher {
             4 => next.codex = !next.codex,
             5 => next.claude = !next.claude,
             6 => next.files = !next.files,
-            7 => next.motion = !next.motion,
+            7 => next.contents = !next.contents,
+            8 => next.motion = !next.motion,
             LOGIN => {
                 self.status = Some(self.login.toggle());
                 cx.notify();
@@ -183,7 +194,7 @@ impl Launcher {
         }
         self.prefs = next;
         self.status = Some("Settings saved".into());
-        if matches!(i, 4..=6) {
+        if matches!(i, 4..=7) {
             if self.threads.is_some() {
                 self.poll_threads(cx);
             } else {
@@ -217,7 +228,8 @@ impl Launcher {
                         4 => "Codex projects and threads",
                         5 => "Claude Code projects and threads",
                         6 => "Files and artifacts in local session history",
-                        7 => "Animate transitions",
+                        7 => "Search inside local files",
+                        8 => "Animate transitions",
                         LOGIN => "Open at login",
                         _ => "",
                     },
@@ -242,7 +254,7 @@ impl Launcher {
             .track_focus(&self.panel_focus)
             .size_full()
             .px_6()
-            .py_4()
+            .py_3()
             .flex()
             .flex_col()
             .justify_between()
@@ -287,6 +299,7 @@ impl Launcher {
                                 "Files and artifacts in local session history",
                                 self.prefs.files,
                             ),
+                            ("Search inside local files", self.prefs.contents),
                             ("Animate transitions", self.prefs.motion),
                         ]
                         .into_iter()
@@ -366,6 +379,7 @@ mod tests {
                 claude: true,
                 motion: false,
                 files: false,
+                contents: false,
             };
             let restored: Prefs =
                 serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
@@ -374,6 +388,7 @@ mod tests {
                     && !restored.agents
                     && !restored.codex
                     && restored.claude
+                    && !restored.contents
                     && !restored.motion
             );
         }

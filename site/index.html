@@ -81,10 +81,10 @@
           <div><h3>Jump to a running thread</h3><p>See active Codex and Claude Code sessions together. Filter by project, then press Return to pick up the conversation.</p></div>
           <kbd>Tab</kbd></li>
         <li><svg viewBox="0 0 24 24"><path d="M3 7V5q0-2 2-2h5l3 3h6q2 0 2 2v10q0 2-2 2H5q-2 0-2-2ZM3 10h18"/></svg>
-          <div><h3>Find the file you forgot</h3><p>Remember the thread but forgot the filename? Browse its attachments, edited files, and published Claude artifacts.</p></div>
+          <div><h3>Find the file you forgot</h3><p>Forgot the filename? Type a few words from inside a document, PDF, or source file. Searchlight can match them even with a typo.</p></div>
           <kbd>⌘ F</kbd></li>
         <li><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
-          <div><h3>Keep your index on your Mac</h3><p>Searchlight indexes local history in the background. Hide agent results instantly and pause indexing with a shortcut.</p></div>
+          <div><h3>Keep your index on your Mac</h3><p>Searchlight indexes files from your Codex and Claude history in memory. Hide agent results instantly and pause indexing with a shortcut.</p></div>
           <kbd>⌘ J</kbd></li>
         <li><svg viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
           <div><h3>Make it yours</h3><p>Choose a shortcut, set your search sources, and open at login. Searchlight lives in the menu bar and keeps your Dock clear.</p></div>
@@ -93,13 +93,13 @@
     </section>
     <section class="content speed" id="benchmarks">
       <h2>Built for speed.</h2>
-      <p>Rust and GPUI on the Mac. Here’s how quickly Searchlight ranked results across 5,753 entries.</p>
+      <p>Rust and GPUI on the Mac. Searchlight found matches across 738 local files and 30,289 distinct words.</p>
       <dl>
-        <div><dt>Median query</dt><dd>0.254 <span>ms</span></dd></div>
-        <div><dt>95th percentile</dt><dd>0.536 <span>ms</span></dd></div>
-        <div><dt>Cached index refresh</dt><dd>8.15 <span>ms</span></dd></div>
+        <div><dt>Median content lookup</dt><dd>0.045 <span>ms</span></dd></div>
+        <div><dt>95th percentile</dt><dd>0.177 <span>ms</span></dd></div>
+        <div><dt>Cached index refresh</dt><dd>4.06 <span>ms</span></dd></div>
       </dl>
-      <p class="fine">10,000 in-memory queries on an M5 Pro with v0.4.0. Timings exclude rendering and opening results. <a href="https://github.com/PandelisZ/searchlight#benchmarks">See the benchmarks <svg class="small"><use href="#external"/></svg></a></p>
+      <p class="fine">1,000 content queries on an M5 Pro with v0.6.0. Timings exclude metadata search, rendering and opening results. <a href="https://github.com/PandelisZ/searchlight#benchmarks">See the benchmarks <svg class="small"><use href="#external"/></svg></a></p>
     </section>
     <section class="content install" id="install">
       <img src="icon.png" width="92" height="92" loading="lazy" alt="">

@@ -20,14 +20,18 @@ pub struct Request {
     pub extra: Vec<std::path::PathBuf>,
 }
 
-pub fn start(request: Request) -> (mpsc::Sender<Request>, async_channel::Receiver<Update>) {
-    worker(request, Duration::from_secs(30), |r| {
+pub fn start(
+    request: Request,
+    contents: crate::content::Requests,
+) -> (mpsc::Sender<Request>, async_channel::Receiver<Update>) {
+    worker(request, contents, Duration::from_secs(30), |r| {
         catalog::scan(r.prefs, &r.extra)
     })
 }
 
 fn worker(
     mut current: Request,
+    contents: crate::content::Requests,
     interval: Duration,
     mut scan: impl FnMut(&Request) -> Vec<Entry> + Send + 'static,
 ) -> (mpsc::Sender<Request>, async_channel::Receiver<Update>) {
@@ -108,6 +112,10 @@ fn worker(
                     }
                     previous = Some(snapshot);
                 }
+                // Content changes independently of session metadata. The slower
+                // reader always takes the newest catalog, even on a cache hit.
+                let _ = contents
+                    .force_send(previous.clone().filter(|_| current.prefs.search_contents()));
                 match requests.recv_timeout(interval) {
                     Ok(new) => current = requests.try_iter().last().unwrap_or(new),
                     Err(mpsc::RecvTimeoutError::Timeout) => (),
@@ -138,11 +146,15 @@ mod tests {
     #[test]
     fn refreshes_while_idle_and_skips_unchanged_results() {
         let (tx, rx) = mpsc::channel();
-        let (refresh, updates) =
-            worker(Request::default(), Duration::from_millis(20), move |req| {
+        let (refresh, updates) = worker(
+            Request::default(),
+            async_channel::bounded(1).0,
+            Duration::from_millis(20),
+            move |req| {
                 let _ = tx.send(req.prefs.codex);
                 Vec::new()
-            });
+            },
+        );
         assert!(updates.recv_blocking().unwrap().entries.is_empty());
         let wait = || rx.recv_timeout(Duration::from_secs(2)).unwrap();
         assert!(wait());

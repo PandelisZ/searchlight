@@ -52,10 +52,12 @@ Press **⌘F** from the app list to browse recent files and published artifacts.
 
 <img src="assets/screenshots/files.webp" width="700" alt="Sample Atlas project files with the original Codex and Claude thread titles">
 
-Search from the main field or filter within the file list. Combine words from the filename, folder, project and thread title.
+Search from the main field or filter within the file list. Combine words from the filename, folder, project, thread title and file contents. Name and metadata matches appear first. **In file** marks matches from inside a file. Use `content` to search just the text.
 
 | Try | What it finds |
 |---|---|
+| `content waterfrnot` | Files containing “waterfront”, even with a typo |
+| `file atlas offline` | A file in the Atlas project containing “offline” |
 | `sources png` | Attached images with PNG in their names or paths |
 | `file atlas pdf` | PDF references associated with Atlas |
 | `artifacts map` | Published Claude artifacts matching “map”. The spelling `artefacts` works too |
@@ -63,14 +65,36 @@ Search from the main field or filter within the file list. Combine words from th
 
 **Return** or a click reveals a local file in Finder or opens a published artifact on claude.ai. **⌘Return** opens the original thread if it has a desktop link. A reference can remain after the file has moved or been deleted. Searchlight cannot recover the original contents.
 
+#### Search inside files
+
+With agent search and file history enabled, **Search inside local files** is on by default. Turn it off in Settings to keep searching filenames and thread metadata alone. Press **⌘R** to refresh immediately. Searchlight checks for changes every 30 seconds and reuses tokens for unchanged files.
+
+- Searchlight reads eligible local files referenced in Codex and Claude history, including the local sources of published Claude artifacts. It does not crawl your home directory or download remote artifacts.
+- Supported formats include UTF-8 text, Markdown, code, CSV, JSON, selectable PDF text, and text from DOCX, PPTX and XLSX files. Scanned images need OCR and are skipped.
+- Match up to eight words in any order. Prefixes start at three characters. Five-character words allow one edit, and nine-character words allow two. Swapping adjacent letters counts as one edit. Searchlight also splits camelCase and snake_case identifiers.
+- Only regular files under your home directory qualify. Searchlight skips hidden paths, symlinks, cloud placeholders, Library, common build and dependency folders, and some sensitive filenames. Other private text may be searchable. Text files are limited to 2 MiB and documents to 12 MiB, with up to 120 PDF pages. The index prioritizes recent references, up to 4,096 files and roughly 1.5 million word-to-file associations.
+- The separate background worker builds an in-memory inverted index with [fst](https://docs.rs/fst/) and [levenshtein_automata](https://docs.rs/levenshtein_automata/). Queries use the index without opening files. The index is rebuilt on launch and discarded when you disable the feature or quit.
+
 #### What gets indexed
 
 - **Codex** draws from the local state and thread history SQLite databases, including available archived history. It extracts attached paths, completed file changes and local file links from final answers. It also lists generated images stored by thread ID.
 - **Claude** uses Claude Desktop session metadata for titles, published artifact links and matching desktop IDs. It checks Claude Code project JSONL logs for attachments, write and edit paths, and tracked file snapshots. CLI-only files may have no desktop link. Cloud-only conversations and unpublished web artifacts are outside the local index.
 
-File history is enabled by default with agent search. Turn off **Files and artifacts in local session history** in Settings to keep project and thread search alone. **⌘J** disables all agent results. The first background scan reads local session records, which may include conversation text. The in-memory index keeps names, paths, thread context and links. Searchlight does not index message bodies or file contents, copy attachments, or send your index to a server. Opening an artifact follows its published link.
+File history is enabled by default with agent search. Turn off **Files and artifacts in local session history** in Settings to keep project and thread search alone. **⌘J** disables all agent results. The first background scan reads local session records, which may include conversation text. The in-memory index keeps names, paths, thread context, links and, when enabled, words from eligible local files. Searchlight does not index conversation bodies, copy attachments or send your index to a server. Opening an artifact follows its published link.
 
 ## Benchmarks
+
+### File contents
+
+On an Apple M5 Pro running macOS 27.2.1, the v0.6.0 release build indexed **738 files** with **30,289 distinct words** across 5,782 catalog rows. Building the content index took **373 ms** after file discovery. An unchanged refresh took **4.06 ms**. System caches were left intact.
+
+| Operation | Samples | Median | 95th percentile |
+|---|---:|---:|---:|
+| [Content lookup](src/content/tests.rs) with prefixes, typos and multiple words | 1,000 | 0.045 ms | 0.177 ms |
+
+This measures the content lookup and ranking step alone. It excludes the separate metadata search, GPUI scheduling, rendering and opening results.
+
+### Apps and file metadata
 
 With **5,753 entries** including **5,365 file and artifact references**, the median time to rank a query was **0.254 ms** across 10,000 searches. Searchlight makes apps and threads available before the file scan finishes. The first file scan took **1.06 s**. Two cached refreshes took **8.18 ms** and **8.15 ms**.
 
@@ -89,6 +113,7 @@ Measured on an Apple M5 Pro running macOS 27.2.1 with the v0.4.0 release build. 
 The [file benchmark](src/projects/files.rs) cycles through ten queries, including file types, providers and mixed keywords. The [base benchmark](src/catalog.rs) runs separately. Both measure ranking in memory. Window startup, rendering and opening results are excluded. System caches were left intact.
 
 ```sh
+RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local_content -- --ignored --nocapture
 RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local_files -- --ignored --nocapture
 RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local_search_latency -- --ignored --nocapture
 ```
@@ -98,8 +123,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.5.1-arm64.zip.sha256
-gpg --verify Searchlight-0.5.1-arm64.zip.asc Searchlight-0.5.1-arm64.zip
+shasum -a 256 -c Searchlight-0.6.0-arm64.zip.sha256
+gpg --verify Searchlight-0.6.0-arm64.zip.asc Searchlight-0.6.0-arm64.zip
 ```
 
 ## Build locally

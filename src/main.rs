@@ -10,6 +10,7 @@ mod status;
 use settings::Prefs;
 use status::Command;
 mod catalog;
+mod content;
 mod input;
 mod projects;
 use global_hotkey::{
@@ -45,6 +46,9 @@ struct Launcher {
     apps: index::Snapshot,
     query: SharedString,
     hits: Vec<usize>,
+    content_index: Option<std::sync::Arc<content::Index>>,
+    content_search: Option<Task<()>>,
+    metadata_count: usize,
     selected: usize,
     activity: recent::Activity,
     running_count: usize,
@@ -72,11 +76,30 @@ impl Launcher {
                 return "Enable Codex or Claude in Settings.";
             }
         }
+        if self.threads.is_none() {
+            let q = self.query.trim().to_lowercase();
+            if let Some(("content", term)) = catalog::split_scope(&q, self.files.is_some()) {
+                if !self.prefs.search_contents() {
+                    return "Enable agent search, file history and file contents in Settings.";
+                }
+                if term.is_empty() {
+                    return "Type a word to find it inside local files.";
+                }
+                if self.content_index.is_none() {
+                    return "Indexing file contents…";
+                }
+            }
+        }
+        if self.content_search.is_some() {
+            return "Searching file contents…";
+        }
         if self.files.is_some() {
             if !self.prefs.files {
                 "Enable files and artifacts in Settings."
             } else if self.loading {
                 "Indexing file history…"
+            } else if self.prefs.search_contents() && self.content_index.is_none() {
+                "Indexing file contents…"
             } else if self.query.trim().is_empty() {
                 "No files found. Press Esc to return."
             } else {
@@ -131,7 +154,7 @@ impl Launcher {
                 button("back")
                     .child(cap("esc", t))
                     .child("Back")
-                    .child(current(div()).max_w(px(450.)).truncate().child(label))
+                    .child(current(div()).max_w(px(320.)).truncate().child(label))
                     .on_click(cx.listener(|this, _, w, cx| this.toggle_files(w, cx))),
             );
         }
@@ -276,6 +299,7 @@ impl Launcher {
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.content_search = None;
         self.query = self.field.read(cx).content.clone();
         let visible = if self.prefs.agents {
             &self.apps[..]
@@ -289,12 +313,8 @@ impl Launcher {
         } else {
             self.activity.search(visible, &self.query, &self.aliases)
         };
-        self.hits.retain(|&i| {
-            let entry = &visible[i];
-            (self.prefs.files || entry.resource.is_none())
-                && (self.prefs.codex || !entry.detail.starts_with("Codex "))
-                && (self.prefs.claude || !entry.detail.starts_with("Claude "))
-        });
+        self.hits.retain(|&i| self.prefs.includes(&visible[i]));
+        self.metadata_count = self.hits.len();
         self.running_count = self
             .hits
             .iter()
@@ -305,9 +325,53 @@ impl Launcher {
         if !self.hits.is_empty() {
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         }
+        self.search_contents(cx);
         cx.notify();
     }
+    fn search_contents(&mut self, cx: &mut Context<Self>) {
+        // Dropping the GPUI task cancels delivery of a previous query. Keep
+        // name/alias results immediately available and preserve their selection.
+        self.content_search = None;
+        self.hits.truncate(self.metadata_count);
+        self.selected = self.selected.min(self.hits.len().saturating_sub(1));
+        let Some(index) = &self.content_index else {
+            return;
+        };
+        let prefs = self.prefs;
+        if self.threads.is_some()
+            || !prefs.search_contents()
+            || self.query.trim().is_empty()
+            || index.len() == 0
+        {
+            return;
+        }
+        let index = index.clone();
+        let entries = self.apps.clone();
+        let query = self.query.clone();
+        let files = self.files.is_some();
+        let thread = self.files.as_ref().and_then(|v| v.thread.clone());
+        self.content_search = Some(cx.spawn(async move |this, cx| {
+            let matches = cx
+                .background_executor()
+                .spawn(
+                    async move { index.search(&entries, &query, thread.as_deref(), files, prefs) },
+                )
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                if view.hits.is_empty() && !matches.is_empty() {
+                    view.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                }
+                view.hits.extend(matches);
+                view.content_search = None;
+                cx.notify();
+            });
+        }));
+    }
     fn index(&mut self, cx: &mut Context<Self>) {
+        if !self.prefs.search_contents() {
+            self.content_index = None;
+            self.content_search = None;
+        }
         if self
             .requests
             .send(index::Request {
@@ -652,7 +716,12 @@ impl Render for Launcher {
                         .text_size(px(12.))
                         .text_color(muted)
                         .child(self.navigation(t, selected.and_then(|e| e.thread()).is_some(), cx))
-                        .child(if self.running_count > 0 {
+                        .child(if self.files.is_some() && self.prefs.search_contents() {
+                            match &self.content_index {
+                                Some(index) => format!("{} indexed  ·  {count} results", index.len()),
+                                None => format!("Indexing contents…  ·  {count}"),
+                            }
+                        } else if self.running_count > 0 {
                             format!("●  {} running    ·    {count} total", self.running_count)
                         } else {
                             count.to_string()
@@ -689,7 +758,10 @@ impl Render for Launcher {
                                                     let running = this.activity.running(app);
                                                     let recent = this.activity.recent(app);
                                                     let scoped = this.files.as_ref().is_some_and(|v| v.thread.is_some());
-                                                    let detail = app.subtitle(recent, scoped);
+                                                    let mut detail = app.subtitle(recent, scoped);
+                                                    if i >= this.metadata_count {
+                                                        detail = format!("In file · {detail}");
+                                                    }
                                                     let status = if running || live {
                                                         "Running"
                                                     } else {
@@ -965,10 +1037,14 @@ fn main() {
         }));
         let bounds = Bounds::centered(None, size(px(660.), px(538.)), cx);
         let aliases = aliases::Aliases::load();
-        let (requests, updates) = index::start(index::Request {
-            prefs,
-            extra: aliases.extra_apps(activity.extra_apps()),
-        });
+        let (contents, results) = content::start();
+        let (requests, updates) = index::start(
+            index::Request {
+                prefs,
+                extra: aliases.extra_apps(activity.extra_apps()),
+            },
+            contents,
+        );
         let opening = cx.open_window(
             WindowOptions {
                 titlebar: None,
@@ -983,7 +1059,7 @@ fn main() {
             move |w, cx| {
                 let icons = glass::install(w);
                 let field = input::create(cx, "Search apps, threads and files…");
-                let file_field = input::create(cx, "Filter files and artifacts…");
+                let file_field = input::create(cx, "Search files, contents and artifacts…");
                 let other_field = input::create(cx, "Filter running threads…");
                 w.focus(&field.focus_handle(cx), cx);
                 cx.new(|cx: &mut Context<Launcher>| {
@@ -1002,6 +1078,28 @@ fn main() {
                         })
                         .detach();
                     }
+                    cx.spawn(async move |this, cx| {
+                        while let Ok(index) = results.recv().await {
+                            if this
+                                .update(cx, |view, cx| {
+                                    if view.prefs.search_contents()
+                                        && view
+                                            .content_index
+                                            .as_ref()
+                                            .is_none_or(|old| !std::sync::Arc::ptr_eq(old, &index))
+                                    {
+                                        view.content_index = Some(index);
+                                        view.search_contents(cx);
+                                        cx.notify();
+                                    }
+                                })
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    })
+                    .detach();
                     cx.spawn(async move |this, cx| {
                         while let Ok(apps) = updates.recv().await {
                             if this
@@ -1037,6 +1135,9 @@ fn main() {
                         apps: Default::default(),
                         query: "".into(),
                         hits: vec![],
+                        content_index: None,
+                        content_search: None,
+                        metadata_count: 0,
                         selected: 0,
                         activity,
                         running_count: 0,
