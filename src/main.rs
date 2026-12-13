@@ -184,7 +184,6 @@ impl Render for Launcher {
             .size_full()
             .flex()
             .flex_col()
-            .bg(t.base.opacity(0.38))
             .text_color(t.ink)
             .border_1()
             .border_color(t.line)
@@ -362,7 +361,6 @@ impl Render for Launcher {
                         .gap_2()
                         .border_t_1()
                         .border_color(rule)
-                        .bg(t.base.opacity(0.05))
                         .text_color(muted)
                         .text_size(px(12.))
                         .child(
@@ -456,7 +454,7 @@ fn main() {
             WindowOptions {
                 titlebar: None,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_background: WindowBackgroundAppearance::Transparent,
+                window_background: WindowBackgroundAppearance::Blurred,
                 is_resizable: false,
                 kind: WindowKind::PopUp,
                 ..Default::default()
