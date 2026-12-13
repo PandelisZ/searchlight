@@ -8,7 +8,7 @@ A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpu
 
 [Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
 
-![Searchlight showing recent applications first, with ChatGPT selected and agent search enabled](assets/screenshots/launcher.webp)
+![Searchlight with recent apps first, dots next to running apps and Switch selected for ChatGPT](assets/screenshots/launcher.webp)
 
 ## Install with Homebrew
 
@@ -30,7 +30,7 @@ Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **�
 
 ## Screenshots
 
-Search for a project name to see related folders and conversations together. In Settings, choose a global shortcut and which sources to include. The Atlas projects and threads below are sample data.
+Search for a project name to see related folders and conversations together. In Settings, choose a global shortcut and which sources to include. The app activity above and the Atlas projects and threads below are sample data.
 
 <a href="assets/screenshots/agents.webp"><img src="assets/screenshots/agents.webp" width="49%" alt="Searching for atlas returns a Codex project, two Claude projects and five Codex threads"></a>
 <a href="assets/screenshots/settings.webp"><img src="assets/screenshots/settings.webp" width="49%" alt="Settings with shortcut presets, Codex and Claude controls, animation preferences and Spotlight setup instructions"></a>
@@ -64,8 +64,8 @@ cargo test --release --locked local_search_latency -- --ignored --nocapture
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.2.2-arm64.zip.sha256
-gpg --verify Searchlight-0.2.2-arm64.zip.asc Searchlight-0.2.2-arm64.zip
+shasum -a 256 -c Searchlight-0.2.3-arm64.zip.sha256
+gpg --verify Searchlight-0.2.3-arm64.zip.asc Searchlight-0.2.3-arm64.zip
 ```
 
 ## Build locally
@@ -82,6 +82,10 @@ For development use `cargo run --release --locked`. To sign with your own instal
 ## Using Searchlight
 
 Option-Space toggles the panel. Type to filter, use ↑ and ↓ to select, Return or click to open, Escape to dismiss, Command-R to rescan and Command-Q to quit. If another app owns the selected shortcut, the launcher exits when dismissed.
+
+With an empty query, Searchlight shows your five most recent apps first, followed by other running apps and then the rest of the catalog in alphabetical order. A dot marks each running app. Press Return to switch to it. Start typing to rank results by match quality. Clicking outside dismisses the panel and clears the query.
+
+Searchlight tracks app switches in memory. On startup it uses the frontmost app and launch times to seed the list. It includes running and recent apps outside `/Applications` without scanning their parent folders. Quitting Searchlight clears the history.
 
 Use ⌥⌫ to delete the previous word and ⌘⌫ to delete back to the start. With the cursor at the end, ⌘⌫ clears the search. Move by word with ⌥← or ⌥→, or jump to either end with ⌘← or ⌘→. Hold Shift to extend the selection. Double-click a word to select it or triple-click to select the whole query. Use ⌘Z to undo and ⇧⌘Z to redo.
 
@@ -106,7 +110,5 @@ Claude Code folders come from ~/.claude.json project keys and Claude Desktop ses
 5. Optionally add the app to System Settings → General → Login Items & Extensions → Open at Login. Keep the app in a stable location if you do this.
 
 See the [UX audit](AUDIT.md) and [release benchmarks](#benchmarks).
-
-Clicking outside Searchlight dismisses the panel and clears the query. Up to five recent applications appear first when the query is empty. The list starts with running apps by launch time, tracks app switches in memory, and resets on quit.
 
 To regenerate the bundled AppIcon.icns and Assets.car from the original artwork and Icon Composer configuration, run `scripts/icon.sh` with Xcode 26 or later.

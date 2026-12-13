@@ -9,15 +9,23 @@ use std::{
 };
 
 pub type Snapshot = Arc<[Entry]>;
-pub fn start(prefs: Prefs) -> (mpsc::Sender<Prefs>, async_channel::Receiver<Snapshot>) {
-    worker(prefs, Duration::from_secs(30), catalog::scan)
+#[derive(Default)]
+pub struct Request {
+    pub prefs: Prefs,
+    pub extra: Vec<std::path::PathBuf>,
+}
+
+pub fn start(request: Request) -> (mpsc::Sender<Request>, async_channel::Receiver<Snapshot>) {
+    worker(request, Duration::from_secs(30), |r| {
+        catalog::scan(r.prefs, &r.extra)
+    })
 }
 
 fn worker(
-    mut prefs: Prefs,
+    mut current: Request,
     interval: Duration,
-    mut scan: impl FnMut(Prefs) -> Vec<Entry> + Send + 'static,
-) -> (mpsc::Sender<Prefs>, async_channel::Receiver<Snapshot>) {
+    mut scan: impl FnMut(&Request) -> Vec<Entry> + Send + 'static,
+) -> (mpsc::Sender<Request>, async_channel::Receiver<Snapshot>) {
     let (request, requests) = mpsc::channel();
     let (publish, updates) = async_channel::bounded(2);
     std::thread::Builder::new()
@@ -26,7 +34,7 @@ fn worker(
             let mut previous: Option<Snapshot> = None;
             let mut icons = HashMap::new();
             loop {
-                let mut next = scan(prefs.sources());
+                let mut next = scan(&current);
                 let mut fresh = HashMap::new();
                 for entry in next.iter_mut().filter(|e| e.url.is_none()) {
                     let key = (entry.path.clone(), entry.modified);
@@ -68,7 +76,7 @@ fn worker(
                     previous = Some(snapshot);
                 }
                 match requests.recv_timeout(interval) {
-                    Ok(new) => prefs = requests.try_iter().last().unwrap_or(new),
+                    Ok(new) => current = requests.try_iter().last().unwrap_or(new),
                     Err(mpsc::RecvTimeoutError::Timeout) => (),
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 }
@@ -97,8 +105,8 @@ mod tests {
     fn refreshes_while_idle_and_skips_unchanged_results() {
         let (tx, rx) = mpsc::channel();
         let (refresh, updates) =
-            worker(Prefs::default(), Duration::from_millis(20), move |prefs| {
-                let _ = tx.send(prefs.codex);
+            worker(Request::default(), Duration::from_millis(20), move |req| {
+                let _ = tx.send(req.prefs.codex);
                 Vec::new()
             });
         assert!(updates.recv_blocking().unwrap().is_empty());
@@ -106,9 +114,12 @@ mod tests {
         assert!(wait());
         assert!(wait());
         refresh
-            .send(Prefs {
-                codex: false,
-                ..Prefs::default()
+            .send(Request {
+                prefs: Prefs {
+                    codex: false,
+                    ..Prefs::default()
+                },
+                ..Request::default()
             })
             .unwrap();
         assert!((0..20).any(|_| !wait()));

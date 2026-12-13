@@ -21,7 +21,8 @@ struct Launcher {
     query: SharedString,
     hits: Vec<usize>,
     selected: usize,
-    recent_count: usize,
+    activity: recent::Activity,
+    running_count: usize,
     scroll: UniformListScrollHandle,
     error: Option<String>,
     loading: bool,
@@ -33,7 +34,7 @@ struct Launcher {
     cursor: usize,
     status: Option<String>,
     epoch: usize,
-    requests: std::sync::mpsc::Sender<Prefs>,
+    requests: std::sync::mpsc::Sender<index::Request>,
 }
 impl Launcher {
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -43,12 +44,12 @@ impl Launcher {
         } else {
             &self.apps[..self.apps.partition_point(|app| app.url.is_none())]
         };
-        self.hits = catalog::search(visible, &self.query);
-        self.recent_count = if self.query.trim().is_empty() {
-            recent::prioritize(&mut self.hits, &self.apps)
-        } else {
-            0
-        };
+        self.hits = self.activity.search(visible, &self.query);
+        self.running_count = self
+            .hits
+            .iter()
+            .filter(|&&id| self.activity.running(&visible[id]))
+            .count();
         self.selected = 0;
         self.error = None;
         if !self.hits.is_empty() {
@@ -57,10 +58,27 @@ impl Launcher {
         cx.notify();
     }
     fn index(&mut self, cx: &mut Context<Self>) {
-        if self.requests.send(self.prefs).is_err() {
+        if self
+            .requests
+            .send(index::Request {
+                prefs: self.prefs,
+                extra: self.activity.extra_apps(),
+            })
+            .is_err()
+        {
             self.error = Some("Indexer unavailable".into());
             cx.notify();
         }
+    }
+    fn activity_changed(&mut self, change: recent::Change, cx: &mut Context<Self>) {
+        let extra = self.activity.extra_apps();
+        if !self.activity.apply(change) {
+            return;
+        }
+        if extra != self.activity.extra_apps() {
+            self.index(cx);
+        }
+        self.replace_results(self.apps.clone(), cx);
     }
     fn apply_index(&mut self, apps: index::Snapshot, cx: &mut Context<Self>) {
         self.loading = false;
@@ -74,6 +92,9 @@ impl Launcher {
             cx.notify();
             return;
         }
+        self.replace_results(apps, cx);
+    }
+    fn replace_results(&mut self, apps: index::Snapshot, cx: &mut Context<Self>) {
         let selected = self
             .hits
             .get(self.selected)
@@ -104,7 +125,7 @@ impl Launcher {
     fn launch(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.hits.get(i) {
             if self.apps[id].open() {
-                recent::record(self.apps[id].path.clone());
+                self.activity_changed(recent::Change::Activated(self.apps[id].path.clone()), cx);
                 self.dismiss(w, cx)
             } else {
                 self.error = Some(format!("Couldn’t open {}", self.apps[id].name));
@@ -181,6 +202,10 @@ impl Render for Launcher {
         let t = Theme::new(window.appearance());
         let rule = t.line;
         let muted = t.secondary;
+        let selected_running = self
+            .hits
+            .get(self.selected)
+            .is_some_and(|&id| self.activity.running(&self.apps[id]));
         let shell = div()
             .size_full()
             .flex()
@@ -239,7 +264,11 @@ impl Render for Launcher {
                         } else {
                             "Results"
                         })
-                        .child(count.to_string()),
+                        .child(if self.running_count > 0 {
+                            format!("●  {} running    ·    {count} total", self.running_count)
+                        } else {
+                            count.to_string()
+                        }),
                 )
                 .child(
                     div()
@@ -268,18 +297,25 @@ impl Render for Launcher {
                                                 .map(|i| {
                                                     let app = &this.apps[this.hits[i]];
                                                     let active = i == this.selected;
+                                                    let running = this.activity.running(app);
+                                                    let recent = this.activity.recent(app);
+                                                    let detail =
+                                                        if recent { "Recent" } else { &app.detail };
+                                                    let status =
+                                                        if running { "Running" } else { "" };
                                                     div()
                                                         .id(i)
                                                         .role(Role::Button)
                                                         .aria_label(SharedString::from(format!(
-                                                            "{} {}",
-                                                            app.name, app.detail
+                                                            "{} {} {}",
+                                                            app.name, detail, status
                                                         )))
                                                         .w_full()
                                                         .flex()
                                                         .items_center()
                                                         .h(px(48.))
-                                                        .px_3()
+                                                        .pl(px(18.))
+                                                        .pr_3()
                                                         .gap_3()
                                                         .rounded(px(12.))
                                                         .relative()
@@ -301,6 +337,17 @@ impl Render for Launcher {
                                                         .when(!active, |d| {
                                                             d.hover(|d| d.bg(t.subtle))
                                                         })
+                                                        .when(running, |d| {
+                                                            d.child(
+                                                                div()
+                                                                    .absolute()
+                                                                    .left(px(7.))
+                                                                    .top(px(21.))
+                                                                    .size(px(6.))
+                                                                    .rounded_full()
+                                                                    .bg(muted),
+                                                            )
+                                                        })
                                                         .child(
                                                             div()
                                                                 .size(px(34.))
@@ -321,7 +368,7 @@ impl Render for Launcher {
                                                                 .text_size(px(16.))
                                                                 .child(app.name.clone()),
                                                         )
-                                                        .when(!app.detail.is_empty(), |d| {
+                                                        .when(!detail.is_empty(), |d| {
                                                             d.child(
                                                                 div()
                                                                     .max_w(px(205.))
@@ -329,16 +376,7 @@ impl Render for Launcher {
                                                                     .text_size(px(12.))
                                                                     .font_weight(FontWeight::NORMAL)
                                                                     .text_color(muted)
-                                                                    .child(app.detail.clone()),
-                                                            )
-                                                        })
-                                                        .when(i < this.recent_count, |d| {
-                                                            d.child(
-                                                                div()
-                                                                    .text_size(px(12.))
-                                                                    .text_color(muted)
-                                                                    .font_weight(FontWeight::NORMAL)
-                                                                    .child("Recent"),
+                                                                    .child(detail.to_owned()),
                                                             )
                                                         })
                                                         .when(active, |d| {
@@ -346,7 +384,11 @@ impl Render for Launcher {
                                                                 div()
                                                                     .text_size(px(13.))
                                                                     .text_color(muted)
-                                                                    .child("Open  ↵"),
+                                                                    .child(if running {
+                                                                        "Switch  ↵"
+                                                                    } else {
+                                                                        "Open  ↵"
+                                                                    }),
                                                             )
                                                         })
                                                         .on_click(cx.listener(
@@ -429,7 +471,7 @@ impl Render for Launcher {
                         .child(cap("↓", t))
                         .child("Navigate")
                         .child(cap("↵", t))
-                        .child("Open"),
+                        .child(if selected_running { "Switch" } else { "Open" }),
                 )
         };
         if self.prefs.motion {
@@ -449,7 +491,8 @@ impl Render for Launcher {
 }
 fn main() {
     gpui_platform::application().run(|cx| {
-        recent::observe();
+        let changes = recent::observe();
+        let activity = recent::Activity::current();
         input::bind(cx);
         let prefs = Prefs::load();
         let manager = GlobalHotKeyManager::new().ok();
@@ -461,7 +504,10 @@ fn main() {
             }
         }));
         let bounds = Bounds::centered(None, size(px(660.), px(538.)), cx);
-        let (requests, updates) = index::start(prefs);
+        let (requests, updates) = index::start(index::Request {
+            prefs,
+            extra: activity.extra_apps(),
+        });
         let opening = cx.open_window(
             WindowOptions {
                 titlebar: None,
@@ -500,6 +546,17 @@ fn main() {
                         }
                     })
                     .detach();
+                    cx.spawn(async move |this, cx| {
+                        while let Ok(change) = changes.recv().await {
+                            if this
+                                .update(cx, |view, cx| view.activity_changed(change, cx))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    })
+                    .detach();
                     Launcher {
                         field,
                         lens: glass::lens(),
@@ -507,7 +564,8 @@ fn main() {
                         query: "".into(),
                         hits: vec![],
                         selected: 0,
-                        recent_count: 0,
+                        activity,
+                        running_count: 0,
                         scroll: UniformListScrollHandle::new(),
                         error: None,
                         loading: true,

@@ -23,7 +23,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         Self {
             key: name.to_lowercase(),
@@ -110,11 +110,18 @@ fn visit(dir: &Path, entries: &mut Vec<Entry>) {
         }
     }
 }
-pub fn scan(prefs: crate::Prefs) -> Vec<Entry> {
+pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
     let mut entries = vec![];
     visit(Path::new("/Applications"), &mut entries);
+    // Only include specific regular apps reported by macOS outside /Applications.
+    // Checking paths and fetching their icons stays on the index worker.
+    for path in extra {
+        if path.is_dir() && !entries.iter().any(|e| e.path == *path) {
+            entries.push(Entry::new(path.clone()));
+        }
+    }
     entries.sort_by(|a, b| a.key.cmp(&b.key).then(a.path.cmp(&b.path)));
-    crate::projects::append(&mut entries, prefs);
+    crate::projects::append(&mut entries, prefs.sources());
     entries
 }
 pub fn search(entries: &[Entry], query: &str) -> Vec<usize> {
@@ -197,17 +204,6 @@ mod tests {
         assert_eq!(search(&entries, "thread searchlight")[0], 1);
     }
     #[test]
-    fn recent_apps_are_unique_and_unmatched_apps_stay_sorted() {
-        let apps = ["A", "B", "C", "D", "E", "F", "G"].map(|s| Entry::new(s.into()));
-        for name in ["A", "F", "D", "B", "G", "C", "F", "Missing"] {
-            crate::recent::record(name.into())
-        }
-        let mut hits = search(&apps, "");
-        assert_eq!(crate::recent::prioritize(&mut hits, &apps), 5);
-        assert_eq!(hits, [5, 2, 6, 1, 3, 0, 4]);
-        assert_eq!(search(&apps, "g"), [6]);
-    }
-    #[test]
     fn scopes() {
         let app = Entry::new("Claude.app".into());
         let entries = [
@@ -242,7 +238,7 @@ mod tests {
     #[ignore = "Measures the local /Applications index"]
     fn local_search_latency() {
         let start = std::time::Instant::now();
-        let entries = scan(crate::Prefs::default());
+        let entries = scan(crate::Prefs::default(), &[]);
         println!("First index {:?}", start.elapsed());
         assert!(!entries.is_empty());
         for kind in ["Codex project", "Codex thread", "Claude project"] {
@@ -285,11 +281,14 @@ mod tests {
             ("full index", true, true),
         ] {
             bench(name, 40, || {
-                scan(crate::Prefs {
-                    codex,
-                    claude,
-                    ..prefs
-                })
+                scan(
+                    crate::Prefs {
+                        codex,
+                        claude,
+                        ..prefs
+                    },
+                    &[],
+                )
             });
         }
         bench("cached icons", 40, || {
