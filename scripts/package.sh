@@ -7,7 +7,7 @@ app=target/dist/Searchlight.app
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 archive="Searchlight-$version-$(uname -m).zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp assets/Searchlight.icns LICENSE-GPUI "$app/Contents/Resources/"
+cp assets/AppIcon.icns assets/Assets.car LICENSE-GPUI "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 install -m 755 target/release/searchlight "$app/Contents/MacOS/searchlight"
 identity=${SIGNING_IDENTITY:--}

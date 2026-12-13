@@ -1,0 +1,15 @@
+{
+  "fill": {"solid":"srgb:0.01000,0.01500,0.04300,1.00000"},
+  "groups": [{
+    "layers": [{
+      "image-name": "Searchlight.png",
+      "name":"Lens",
+      "position":{"scale":1.05,"translation-in-points":[0,0]},
+      "glass": false
+    }],
+    "shadow":{"kind":"neutral","opacity":0},
+    "specular":false,
+    "translucency":{"enabled":false,"value":0.5}
+  }],
+  "supported-platforms":{"squares":["macOS"]}
+}

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIconFile</key><string>Searchlight.icns</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>searchlight</string>
 <key>CFBundleIdentifier</key><string>dev.searchlight.launcher</string>
 <key>CFBundleName</key><string>Searchlight</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.1.2</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

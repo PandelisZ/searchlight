@@ -29,8 +29,8 @@ Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **�
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.1.1-arm64.zip.sha256
-gpg --verify Searchlight-0.1.1-arm64.zip.asc Searchlight-0.1.1-arm64.zip
+shasum -a 256 -c Searchlight-0.1.2-arm64.zip.sha256
+gpg --verify Searchlight-0.1.2-arm64.zip.asc Searchlight-0.1.2-arm64.zip
 ```
 
 ## Build locally
@@ -71,3 +71,5 @@ Claude Code folders come from ~/.claude.json project keys and Claude Desktop ses
 See [UX audit and release benchmarks](AUDIT.md).
 
 Clicking outside Searchlight dismisses the panel and clears the query. Up to five recent applications appear first when the query is empty. The list starts with running apps by launch time, tracks app switches in memory, and resets on quit.
+
+To regenerate the bundled AppIcon.icns and Assets.car from the original artwork and Icon Composer configuration, run `scripts/icon.sh` with Xcode 26 or later.
