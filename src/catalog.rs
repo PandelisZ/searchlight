@@ -1,3 +1,4 @@
+use crate::aliases::Aliases;
 use fuzzy_matcher::{FuzzyMatcher, skim::SkimMatcherV2};
 use gpui::{Image, ImageFormat};
 use objc2::AnyThread;
@@ -184,14 +185,35 @@ pub fn scan(prefs: crate::Prefs, extra: &[PathBuf]) -> Vec<Entry> {
     entries
 }
 pub fn search(entries: &[Entry], query: &str) -> Vec<usize> {
-    rank(entries, query, false, None)
+    rank(entries, query, false, None, None)
+}
+
+pub fn search_with_aliases(entries: &[Entry], query: &str, aliases: &Aliases) -> Vec<usize> {
+    rank(entries, query, false, None, Some(aliases))
 }
 
 pub fn search_files(entries: &[Entry], query: &str, thread: Option<&str>) -> Vec<usize> {
-    rank(entries, query, true, thread)
+    rank(entries, query, true, thread, None)
 }
 
-fn rank(entries: &[Entry], query: &str, files_only: bool, thread: Option<&str>) -> Vec<usize> {
+pub fn split_scope(query: &str, files_only: bool) -> Option<(&str, &str)> {
+    let (first, rest) = query.split_once(' ').unwrap_or((query, ""));
+    let scope = first.trim_end_matches([':', 's']);
+    let recognized = match scope {
+        "app" | "project" | "thread" => !files_only,
+        "codex" | "claude" | "file" | "source" | "artifact" | "artefact" => true,
+        _ => false,
+    };
+    recognized.then_some((scope, rest.trim()))
+}
+
+fn rank(
+    entries: &[Entry],
+    query: &str,
+    files_only: bool,
+    thread: Option<&str>,
+    aliases: Option<&Aliases>,
+) -> Vec<usize> {
     let q = query.trim().to_lowercase();
     if !files_only && q.is_empty() {
         return (0..entries.len())
@@ -199,13 +221,9 @@ fn rank(entries: &[Entry], query: &str, files_only: bool, thread: Option<&str>) 
             .collect();
     }
     let matcher = SkimMatcherV2::default();
-    let (first, rest) = q.split_once(' ').unwrap_or((&q, ""));
-    let scope = first.trim_end_matches([':', 's']);
+    let (scope, term) = split_scope(&q, files_only).unwrap_or(("", &q));
+    let filtered = !scope.is_empty();
     let file_scope = matches!(scope, "file" | "source" | "artifact" | "artefact");
-    let filtered = file_scope
-        || matches!(scope, "codex" | "claude")
-        || (!files_only && matches!(scope, "project" | "thread" | "app"));
-    let term = if filtered { rest.trim() } else { &q };
     let words: Vec<_> = term.split_whitespace().collect();
     let mut matches: Vec<_> = entries
         .iter()
@@ -261,23 +279,41 @@ fn rank(entries: &[Entry], query: &str, files_only: bool, thread: Option<&str>) 
                 return None;
             }
             let project = detail.split_once(" · ").map_or("", |(_, name)| name);
-            let score = if term.is_empty() {
-                0
-            } else if let Some(score) = matcher.fuzzy_match(&e.key, term) {
-                score
-            } else if detail.contains(term) {
-                -1000
-            } else {
-                return None;
+            let rank_name = |name: &str| {
+                let score = if term.is_empty() {
+                    0
+                } else if let Some(score) = matcher.fuzzy_match(name, term) {
+                    score
+                } else if detail.contains(term) {
+                    -1000
+                } else {
+                    return None;
+                };
+                Some((
+                    name != q,
+                    name != term,
+                    !name.starts_with(term),
+                    !name.contains(term) && !project.contains(term),
+                    -score,
+                    i,
+                ))
             };
-            Some((
-                e.key != q,
-                e.key != term,
-                !e.key.starts_with(term),
-                !e.key.contains(term) && !project.contains(term),
-                -score,
-                i,
-            ))
+            let mut best = rank_name(&e.key);
+            if e.url.is_none()
+                && !term.is_empty()
+                && let Some(aliases) = aliases
+            {
+                for alias in aliases.get(&e.path) {
+                    let key = alias.to_lowercase();
+                    if key == term {
+                        return Some((false, false, false, false, i64::MIN, i));
+                    }
+                    if let Some(rank) = rank_name(&key) {
+                        best = Some(best.map_or(rank, |old| old.min(rank)));
+                    }
+                }
+            }
+            best
         })
         .collect();
     matches.sort_unstable();

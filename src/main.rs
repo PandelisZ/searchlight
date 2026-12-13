@@ -1,3 +1,5 @@
+mod aliases;
+mod app_menu;
 mod glass;
 use glass::Theme;
 mod index;
@@ -29,6 +31,8 @@ struct FilesView {
 }
 
 struct Launcher {
+    aliases: aliases::Aliases,
+    alias_editor: Option<app_menu::Editor>,
     files: Option<FilesView>,
     file_field: Entity<input::TextInput>,
     threads: Option<ThreadView>,
@@ -281,7 +285,7 @@ impl Launcher {
         } else if self.threads.is_some() && self.query.trim().is_empty() {
             (0..visible.len()).collect()
         } else {
-            self.activity.search(visible, &self.query)
+            self.activity.search(visible, &self.query, &self.aliases)
         };
         self.hits.retain(|&i| {
             let entry = &visible[i];
@@ -306,7 +310,7 @@ impl Launcher {
             .requests
             .send(index::Request {
                 prefs: self.prefs,
-                extra: self.activity.extra_apps(),
+                extra: self.aliases.extra_apps(self.activity.extra_apps()),
             })
             .is_err()
         {
@@ -371,6 +375,7 @@ impl Launcher {
         }
     }
     fn dismiss(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.alias_editor = None;
         if self.panel {
             self.toggle_panel(w, cx)
         }
@@ -418,6 +423,15 @@ impl Launcher {
         }
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if self.alias_editor.is_some() {
+            match e.keystroke.key.as_str() {
+                "escape" => self.close_aliases(w, cx),
+                "enter" if !e.is_held => self.save_aliases(w, cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
         if e.keystroke.modifiers.platform && e.keystroke.key == "," {
             return self.toggle_panel(w, cx);
         }
@@ -459,6 +473,19 @@ impl Launcher {
         let n = self.hits.len();
         match e.keystroke.key.as_str() {
             "escape" => return self.dismiss(w, cx),
+            "enter"
+                if e.keystroke.modifiers.platform
+                    && self
+                        .hits
+                        .get(self.selected)
+                        .is_some_and(|&id| self.apps[id].url.is_none()) =>
+            {
+                if !e.is_held {
+                    self.app_menu(self.selected, None, w, cx);
+                }
+                cx.stop_propagation();
+                return;
+            }
             "enter" => return self.launch(self.selected, e.keystroke.modifiers.platform, w, cx),
             "down" if n > 0 => self.selected = (self.selected + 1) % n,
             "up" if n > 0 => self.selected = (self.selected + n - 1) % n,
@@ -558,6 +585,9 @@ impl Render for Launcher {
         let muted = t.secondary;
         let selected = self.hits.get(self.selected).map(|&id| &self.apps[id]);
         let selected_file = selected.and_then(|e| e.resource.as_deref());
+        let app_actions = self.error.is_none()
+            && self.shortcut
+            && selected.is_some_and(|entry| entry.url.is_none());
         let can_jump = selected_file.is_some_and(|f| f.thread.is_some());
         let reveal = selected_file.is_some_and(|f| f.local.is_some());
         let selected_running = self
@@ -575,7 +605,9 @@ impl Render for Launcher {
             .overflow_hidden()
             .on_key_down(cx.listener(Self::key))
             .child(self.icons.begin());
-        let content = if self.panel {
+        let content = if let Some(editor) = &self.alias_editor {
+            self.render_aliases(editor, t, cx)
+        } else if self.panel {
             self.settings(t, cx)
         } else {
             div()
@@ -647,6 +679,11 @@ impl Render for Launcher {
                                             range
                                                 .map(|i| {
                                                     let app = &this.apps[this.hits[i]];
+                                                    let aliases = if app.url.is_none() {
+                                                        this.aliases.get(&app.path).join(", ")
+                                                    } else {
+                                                        String::new()
+                                                    };
                                                     let active = i == this.selected;
                                                     let running = this.activity.running(app);
                                                     let recent = this.activity.recent(app);
@@ -661,8 +698,8 @@ impl Render for Launcher {
                                                         .id(i)
                                                         .role(Role::Button)
                                                         .aria_label(SharedString::from(format!(
-                                                            "{} {} {}",
-                                                            app.name, detail, status
+                                                            "{} {} {} {}",
+                                                            app.name, detail, status, aliases
                                                         )))
                                                         .w_full()
                                                         .flex()
@@ -735,6 +772,11 @@ impl Render for Launcher {
                                                                         .child(detail.clone()))
                                                                 }),
                                                         )
+                                                        .when(!aliases.is_empty(), |d| {
+                                                            d.child(div().max_w(px(142.)).truncate().text_size(px(12.))
+                                                                .font_weight(FontWeight::NORMAL).rounded(px(6.)).px_2().bg(t.subtle)
+                                                                .child(aliases))
+                                                        })
                                                         .when(!detail.is_empty() && app.resource.is_none(), |d| {
                                                             d.child(
                                                                 div()
@@ -769,8 +811,19 @@ impl Render for Launcher {
                                                                     }),
                                                             )
                                                         })
+                                                        .when(app.url.is_none(), |d| {
+                                                            d.on_mouse_down(MouseButton::Right, cx.listener(
+                                                                move |this, event: &MouseDownEvent, w, cx| {
+                                                                    cx.stop_propagation();
+                                                                    this.app_menu(i, Some(event.position), w, cx)
+                                                                }))
+                                                        })
                                                         .on_click(cx.listener(
-                                                            move |this, _, w, cx| {
+                                                            move |this, event: &ClickEvent, w, cx| {
+                                                                if event.modifiers().control && this.hits.get(i).is_some_and(|&id| this.apps[id].url.is_none()) {
+                                                                    this.app_menu(i, Some(event.position()), w, cx);
+                                                                    return;
+                                                                }
                                                                 this.launch(i, false, w, cx)
                                                             },
                                                         ))
@@ -799,7 +852,15 @@ impl Render for Launcher {
                             div()
                                 .flex_1()
                                 .truncate()
-                                .child(self.error.clone().unwrap_or_else(|| {
+                                .when(app_actions, |d| d.child(
+                                    div().id("app-actions").role(Role::Button)
+                                        .aria_label("App actions, Command Return")
+                                        .flex().items_center().gap_2().cursor_pointer()
+                                        .hover(|d| d.text_color(t.ink))
+                                        .child(cap("⌘↵", t)).child("App actions")
+                                        .on_click(cx.listener(|this, _, w, cx| this.app_menu(this.selected, None, w, cx)))
+                                ))
+                                .when(!app_actions, |d| d.child(self.error.clone().unwrap_or_else(|| {
                                     if can_jump {
                                         "⌘↵   Open thread".into()
                                     } else if reveal {
@@ -812,7 +873,7 @@ impl Render for Launcher {
                                     } else {
                                         "Searchlight    ·    Shortcut unavailable".into()
                                     }
-                                })),
+                                }))),
                         )
                         .child(
                             div()
@@ -895,9 +956,10 @@ fn main() {
             }
         }));
         let bounds = Bounds::centered(None, size(px(660.), px(538.)), cx);
+        let aliases = aliases::Aliases::load();
         let (requests, updates) = index::start(index::Request {
             prefs,
-            extra: activity.extra_apps(),
+            extra: aliases.extra_apps(activity.extra_apps()),
         });
         let opening = cx.open_window(
             WindowOptions {
@@ -955,6 +1017,8 @@ fn main() {
                     })
                     .detach();
                     Launcher {
+                        aliases,
+                        alias_editor: None,
                         icons,
                         field,
                         other_field,

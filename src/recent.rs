@@ -114,8 +114,17 @@ impl Activity {
         app.url.is_none() && self.recent.contains(&app.path)
     }
 
-    pub fn search(&self, apps: &[Entry], query: &str) -> Vec<usize> {
-        let mut hits = crate::catalog::search(apps, query);
+    pub fn search(
+        &self,
+        apps: &[Entry],
+        query: &str,
+        aliases: &crate::aliases::Aliases,
+    ) -> Vec<usize> {
+        let mut hits = if query.trim().is_empty() {
+            crate::catalog::search(apps, query)
+        } else {
+            crate::catalog::search_with_aliases(apps, query, aliases)
+        };
         let q = query.trim();
         if !q.is_empty() && !q.eq_ignore_ascii_case("app") && !q.eq_ignore_ascii_case("apps") {
             return hits;
@@ -187,14 +196,17 @@ mod tests {
         }
         assert!(!state.record("F".into()));
         let expected = [5, 2, 6, 1, 3, 7, 10, 9, 4, 0, 8];
-        assert_eq!(state.search(&apps, ""), expected);
-        assert_eq!(state.search(&apps, "Apps "), expected);
+        assert_eq!(state.search(&apps, "", &Default::default()), expected);
+        assert_eq!(state.search(&apps, "Apps ", &Default::default()), expected);
         assert!(state.running(&apps[2]) && state.recent(&apps[2]));
         state
             .running
             .retain(|p| p != &apps[2].path && p != &apps[7].path);
         assert!(state.recent(&apps[2]) && !state.running(&apps[2]));
-        assert_eq!(state.search(&apps, " "), [5, 2, 6, 1, 3, 10, 9, 4, 0, 7, 8]);
+        assert_eq!(
+            state.search(&apps, " ", &Default::default()),
+            [5, 2, 6, 1, 3, 10, 9, 4, 0, 7, 8]
+        );
     }
 
     #[test]
@@ -210,9 +222,12 @@ mod tests {
         );
         assert!(!state.recent(&thread) && !state.running(&thread));
         let entries = [Entry::new("Code.app".into()), host, thread];
-        assert_eq!(state.search(&entries, ""), [1, 0]);
-        assert_eq!(state.search(&entries, "code")[0], 0);
-        assert_eq!(state.search(&entries, "thread code"), [2]);
+        assert_eq!(state.search(&entries, "", &Default::default()), [1, 0]);
+        assert_eq!(state.search(&entries, "code", &Default::default())[0], 0);
+        assert_eq!(
+            state.search(&entries, "thread code", &Default::default()),
+            [2]
+        );
     }
 
     #[test]

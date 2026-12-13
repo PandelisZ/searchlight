@@ -98,8 +98,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.4.1-arm64.zip.sha256
-gpg --verify Searchlight-0.4.1-arm64.zip.asc Searchlight-0.4.1-arm64.zip
+shasum -a 256 -c Searchlight-0.5.0-arm64.zip.sha256
+gpg --verify Searchlight-0.5.0-arm64.zip.asc Searchlight-0.5.0-arm64.zip
 ```
 
 ## Build locally
@@ -126,6 +126,16 @@ Use ⌥⌫ to delete the previous word and ⌘⌫ to delete back to the start. W
 Searchlight builds its index in the background at startup and refreshes it every 30 seconds while running, even when hidden. Opening the panel uses the in-memory index. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
 
 Run `cargo test` to check ranking and discovery. The text editor in src/input.rs is adapted from the GPUI input example under LICENSE-GPUI.
+
+## App actions and aliases
+
+Right-click or Control-click an application, select **App actions** in the footer, or press **⌘Return** on the selected app. The menu lets you open or switch to the app, reveal it in Finder, copy its path or set aliases.
+
+1. Choose **Set Alias…** and enter one or more names separated by commas. For example, give Firefox the aliases `ff, browser`.
+2. Press **Return** to save. Searching for `ff` or `app browser` puts Firefox first. The app stays searchable by its original name.
+3. Choose **Edit Aliases…** to change the names. **Clear all** followed by **Save** removes them. **Esc** cancels the edit.
+
+Aliases are case-insensitive and unique across apps. Leading search filters such as `thread` and `file` are reserved. Names are stored locally by app path in `~/Library/Application Support/Searchlight/aliases.json`. Aliased system apps stay searchable after they quit. On file results, **⌘Return** still opens the linked thread.
 
 ## Projects and threads
 

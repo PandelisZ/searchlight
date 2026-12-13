@@ -329,6 +329,12 @@ impl TextInput {
         self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
     }
 
+    pub fn prefill(&mut self, text: String, window: &Window, cx: &mut Context<Self>) {
+        self.reset(window, cx);
+        self.content = text.into();
+        self.move_to(self.content.len(), window, cx);
+        window.notify_text_input_changed(&self.focus_handle);
+    }
     pub fn reset(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.history = History::default();
         self.scroll_x = px(0.);
