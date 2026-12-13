@@ -111,7 +111,7 @@
         <a class="primary" href="https://github.com/PandelisZ/searchlight/releases/download/v{{version}}/Searchlight-{{version}}-arm64.zip"><svg><use href="#apple"/></svg>Download for Mac</a>
         <a class="glass" href="#homebrew" data-install><svg><use href="#terminal"/></svg>Homebrew</a>
       </div>
-      <p class="fine">The app is ad-hoc signed and has no Apple notarization. macOS may block it. <a href="https://github.com/PandelisZ/searchlight#verify-the-download">Verify the download or build locally</a>.</p>
+      <p class="fine">{{signing_note}} <a href="https://github.com/PandelisZ/searchlight#verify-the-download">Verify the download or build locally</a>.</p>
       <div id="homebrew">
         <h2>Install with Homebrew</h2>
         <p><a href="https://github.com/PandelisZ/homebrew-tap/blob/main/Casks/searchlight.rb">Review the cask</a> before trusting it. Skip the second command on versions before Homebrew 7.</p>
@@ -120,7 +120,7 @@ brew trust --cask pandelisz/tap/searchlight
 brew install --cask pandelisz/tap/searchlight
 open -a Searchlight</code></pre>
         <button class="glass copy"><svg><use href="#copy"/></svg><span aria-live="polite">Copy commands</span></button>
-        <p>Press <strong>⌥ Space</strong> to start. The app is ad-hoc signed and has no Apple notarization, so macOS may block it.</p>
+        <p>Press <strong>⌥ Space</strong> to start. {{signing_note}}</p>
       </div>
     </section>
   </main>

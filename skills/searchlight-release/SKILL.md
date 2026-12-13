@@ -31,7 +31,16 @@ cargo test --release --locked
 scripts/package.sh
 ```
 
-5. The package script writes the app, ZIP and checksum under `target/dist`. The normal app signature is ad hoc. Apple Developer ID and notarization are separate claims requiring verification. Sign the ZIP with the maintainer’s configured OpenPGP key from the README. Check for an existing signature before signing. Set `skill_dir` to the directory containing this SKILL.md. Run its helper from the repository root.
+5. The package script produces an ad-hoc build for smoke testing. For a public release, use the Developer ID identity in Keychain and the validated Searchlight notary profile. Run the commands below from the repository root. Keep private keys and passwords out of the repository, logs and chat. If credentials or Apple verification fail, stop before publishing. Check the submission ID in the local notary report before retrying an interrupted submission.
+
+```bash
+export APPLE_TEAM_ID="$(gh variable get APPLE_TEAM_ID --repo PandelisZ/searchlight)"
+scripts/notarize.sh
+archive="target/dist/Searchlight-$version-arm64.zip"
+scripts/verify-notarized.sh "$archive" "$version"
+```
+
+6. After the final archive passes verification, set `"notarized": true` on that release in `site/changelog.json`, rebuild the site and regenerate the notes. Check that the Apple signing statement matches the release. Sign the final ZIP with the maintainer’s configured OpenPGP key from the README. Check for an existing signature before signing. Set `skill_dir` to the directory containing this SKILL.md. Run its helper from the repository root.
 
 ```bash
 archive="target/dist/Searchlight-$version-arm64.zip"
@@ -42,7 +51,7 @@ gpg --batch --armor --detach-sign --local-user "$(git config user.signingkey)" "
 ## Publish and verify
 
 - Confirm the request authorizes publication. Review staged changes and `git diff --cached --check`. Sign the release commit and annotated tag. Ensure main contains the intended release commit and matches the packaged code. Push main and the tag atomically where allowed. Respect branch protections. Check macOS CI for that commit and stop on failures.
-- For a fresh release run `gh release create "$tag" --verify-tag --title "$title" --notes-file "target/$tag.md" "$archive" "$archive.asc" "$archive.sha256"`. Download the published files into an empty directory with `gh release download "$tag" --dir "$download_dir"`. Run `"$skill_dir/scripts/check-package.sh" "$tag" "$download_dir"` and compare the downloaded ZIP to the local one. If verification fails, stop before distributing through Homebrew.
+- For a fresh release run `gh release create "$tag" --verify-tag --title "$title" --notes-file "target/$tag.md" "$archive" "$archive.asc" "$archive.sha256"`. Download the published files into an empty directory with `gh release download "$tag" --dir "$download_dir"`. Run `"$skill_dir/scripts/check-package.sh" "$tag" "$download_dir"` and compare the downloaded ZIP to the local one. Check the published archive with `scripts/verify-notarized.sh "$download_dir/Searchlight-$version-arm64.zip" "$version"` and check the Verify Mac distribution workflow. If verification fails, stop before distributing through Homebrew.
 - In a clean checkout of `PandelisZ/homebrew-tap`, fast-forward and update only the version and SHA-256 in `Casks/searchlight.rb` using the verified download. Check the cask URL resolves to that archive. Sign the commit and push. Verify the refreshed tap with `brew fetch --cask pandelisz/tap/searchlight` and confirm the version. Avoid changing the user’s installed app or trust settings without authorization.
 - Watch the Product page workflow. Releases dispatch a build on main because the Pages environment accepts main only. Check the actual deployment, then verify `https://pandelisz.github.io/searchlight/changelog/#<id>`, `changelog/feed.xml`, and both home page downloads. For version entries the ID includes the v. If the site is stale after deployment, inspect the logs and the latest GitHub release before retrying a main build once with `gh workflow run pages.yml --ref main`.
 - After any interrupted mutation, inspect remote state before retrying. Report working links, test and verification results, signing limitations and any outstanding failures.

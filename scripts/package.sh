@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/build}"
 cargo build --release --locked
-app=target/dist/Searchlight.app
+dist=${DIST_DIR:-target/dist}
+app="$dist/Searchlight.app"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
 archive="Searchlight-$version-$(uname -m).zip"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -25,6 +26,6 @@ options=(--force --options runtime --sign "$identity")
 if [[ $identity != - ]]; then options+=(--timestamp); fi
 codesign "${options[@]}" "$app"
 codesign --verify --strict --verbose "$app"
-cd target/dist
+cd "$dist"
 ditto -c -k --norsrc --noextattr --keepParent Searchlight.app "$archive"
 shasum -a 256 "$archive" > "$archive.sha256"

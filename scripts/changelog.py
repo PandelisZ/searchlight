@@ -54,10 +54,21 @@ def inline(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(text))
 
 
+def signing_note(entry):
+    if entry.get("notarized") is True:
+        return "Signed with Developer ID and notarized by Apple."
+    return "The app is ad-hoc signed and has no Apple notarization. macOS may block it."
+
+
 def render(entries, tag, published, out):
     current = version(tag)
     if tag not in entries:
         raise ValueError(f"Missing changelog for {tag}")
+    home = (SITE / "index.html").read_text(encoding="utf-8")
+    home = home.replace("{{version}}", entries[tag]["version"])
+    home = home.replace("{{signing_note}}", escape(signing_note(entries[tag])))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    (out.parent / "index.html").write_text(home, encoding="utf-8")
     channel = ET.Element("channel")
     for name, value in [("title", "Searchlight updates"), ("link", URL),
                         ("description", "New features and releases of Searchlight for Mac.")]:
@@ -110,7 +121,7 @@ def release_notes(entries, tag):
     print(f"""
 [Changelog]({URL}#{tag}) · [Install with Homebrew]({REPO}/tree/{tag}#install-with-homebrew) · [Verify the download]({REPO}/tree/{tag}#verify-the-download)
 
-Requires Apple silicon and macOS 26 or later. The ZIP has a detached OpenPGP signature. The app is ad-hoc signed and has no Apple notarization, so macOS may block it.""")
+Requires Apple silicon and macOS 26 or later. The ZIP has a detached OpenPGP signature. {signing_note(entry)}""")
 
 
 if __name__ == "__main__":

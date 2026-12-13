@@ -8,7 +8,6 @@ out=target/pages
 mkdir -p "$out/screenshots"
 cp site/{dawn.webp,style.css,site.js,icon.png} assets/social-preview.png "$out/"
 cp assets/screenshots/*.webp "$out/screenshots/"
-sed "s/{{version}}/${tag#v}/g" site/index.html > "$out/index.html"
 shift
 python3 scripts/changelog.py build "$tag" "$@"
 cp site/changelog.css "$out/changelog/"

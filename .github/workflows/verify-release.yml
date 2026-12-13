@@ -1,0 +1,32 @@
+name: Verify Mac distribution
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify downloaded release and Apple ticket
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+          archive="Searchlight-${TAG#v}-arm64.zip"
+          gh release download "$TAG" --pattern "$archive" --pattern "$archive.sha256"
+          [[ $(shasum -a 256 "$archive") == "$(cat "$archive.sha256")" ]]
+          scripts/verify-notarized.sh "$archive" "${TAG#v}"
