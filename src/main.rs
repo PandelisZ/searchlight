@@ -1,6 +1,7 @@
 mod glass;
 use glass::Theme;
 mod index;
+mod login;
 mod recent;
 mod settings;
 use settings::Prefs;
@@ -48,6 +49,7 @@ struct Launcher {
     prefs: Prefs,
     manager: Option<GlobalHotKeyManager>,
     panel: bool,
+    login: login::State,
     panel_focus: FocusHandle,
     cursor: usize,
     status: Option<String>,
@@ -885,6 +887,7 @@ fn main() {
         let prefs = Prefs::load();
         let manager = GlobalHotKeyManager::new().ok();
         let shortcut = manager.as_ref().is_some_and(|m| prefs.register(m));
+        let hidden = shortcut && login::launched_at_login();
         let (tx, rx) = async_channel::bounded(1);
         GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
             if e.state == HotKeyState::Pressed {
@@ -899,6 +902,8 @@ fn main() {
         let opening = cx.open_window(
             WindowOptions {
                 titlebar: None,
+                focus: !hidden,
+                show: !hidden,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_background: WindowBackgroundAppearance::Blurred,
                 is_resizable: false,
@@ -970,6 +975,7 @@ fn main() {
                         prefs,
                         manager,
                         panel: false,
+                        login: login::State::Unavailable,
                         panel_focus: cx.focus_handle(),
                         cursor: 0,
                         status: None,
@@ -981,7 +987,9 @@ fn main() {
         );
         cx.spawn(async move |cx| {
             let handle = opening.await?;
-            cx.update(|cx| cx.activate(true));
+            if !hidden {
+                cx.update(|cx| cx.activate(true));
+            }
             while rx.recv().await.is_ok() {
                 cx.update(|cx| {
                     handle.update(cx, |view, w, cx| {

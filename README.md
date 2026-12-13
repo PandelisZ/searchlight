@@ -33,7 +33,7 @@ Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#runni
 Search for a project name to see related folders and conversations together. In Settings, choose a global shortcut and which sources to include. The app activity above and the Atlas projects and threads below are sample data.
 
 <a href="assets/screenshots/agents.webp"><img src="assets/screenshots/agents.webp" width="49%" alt="Searching for atlas returns a Codex project, two Claude projects and five Codex threads"></a>
-<a href="assets/screenshots/settings.webp"><img src="assets/screenshots/settings.webp" width="49%" alt="Settings with shortcut presets, Codex and Claude controls, animation preferences and Spotlight setup instructions"></a>
+<a href="assets/screenshots/settings.webp"><img src="assets/screenshots/settings.webp" width="49%" alt="Settings with shortcut presets, Codex and Claude controls, Open at login and Spotlight setup instructions"></a>
 
 ### Running threads
 
@@ -98,8 +98,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.4.0-arm64.zip.sha256
-gpg --verify Searchlight-0.4.0-arm64.zip.asc Searchlight-0.4.0-arm64.zip
+shasum -a 256 -c Searchlight-0.4.1-arm64.zip.sha256
+gpg --verify Searchlight-0.4.1-arm64.zip.asc Searchlight-0.4.1-arm64.zip
 ```
 
 ## Build locally
@@ -141,7 +141,7 @@ Claude Code folders come from ~/.claude.json project keys and Claude Desktop ses
 2. To use ⌘ Space, click **Spotlight shortcuts**. If macOS opens only Keyboard, choose Keyboard Shortcuts → Spotlight. Disable “Show Spotlight search” or assign it a different shortcut.
 3. Return to Searchlight and select ⌘ Space. If another app already uses it, change that binding or choose a different preset. To undo the change, choose ⌥ Space here first and restore Spotlight’s binding in macOS.
 4. Turn Codex, Claude Code, file history or animation on or off as desired. Settings save locally in ~/Library/Application Support/Searchlight/settings.json. Tab and arrow keys select controls, Return activates them, and Escape returns to search.
-5. Optionally add the app to System Settings → General → Login Items & Extensions → Open at Login. Keep the app in a stable location if you do this.
+5. To start Searchlight automatically, turn on **Open at login** in Searchlight Settings. If you see **Allow in macOS**, select it and approve Searchlight in Login Items. Use the signed app bundle for this feature. At login, Searchlight starts in the background unless the global shortcut is unavailable. Opening the app manually still shows the launcher.
 
 See the [UX audit](AUDIT.md) and [release benchmarks](#benchmarks).
 

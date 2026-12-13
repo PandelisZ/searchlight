@@ -89,6 +89,12 @@ const KEYS: [Binding; 4] = [
     Binding::Control,
     Binding::ShiftCommand,
 ];
+const LOGIN: usize = 8;
+const SPOTLIGHT_LINK: usize = LOGIN + 1;
+const KEYBOARD_LINK: usize = SPOTLIGHT_LINK + 1;
+const DONE: usize = KEYBOARD_LINK + 1;
+const AGENTS: usize = DONE + 1;
+const CONTROL_COUNT: usize = AGENTS + 1;
 const SPOTLIGHT: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Spotlight";
 const KEYBOARD: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
 
@@ -119,6 +125,7 @@ impl Launcher {
         self.cursor = 0;
         self.epoch += 1;
         if self.panel {
+            self.login = login::State::read();
             w.focus(&self.panel_focus, cx)
         } else {
             w.focus(&self.field.focus_handle(cx), cx)
@@ -127,7 +134,7 @@ impl Launcher {
     }
     fn choose(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.cursor = i;
-        if i == 11 {
+        if i == AGENTS {
             return self.toggle_agents(cx);
         }
         let mut next = self.prefs;
@@ -137,8 +144,17 @@ impl Launcher {
             5 => next.claude = !next.claude,
             6 => next.files = !next.files,
             7 => next.motion = !next.motion,
-            8 | 9 => {
-                cx.open_url(if i == 8 { SPOTLIGHT } else { KEYBOARD });
+            LOGIN => {
+                self.status = Some(self.login.toggle());
+                cx.notify();
+                return;
+            }
+            SPOTLIGHT_LINK | KEYBOARD_LINK => {
+                cx.open_url(if i == SPOTLIGHT_LINK {
+                    SPOTLIGHT
+                } else {
+                    KEYBOARD
+                });
                 return;
             }
             _ => return self.toggle_panel(w, cx),
@@ -180,9 +196,11 @@ impl Launcher {
     pub fn panel_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         match e.keystroke.key.as_str() {
             "escape" => return self.toggle_panel(w, cx),
-            "left" | "up" => self.cursor = (self.cursor + 11) % 12,
-            "tab" if e.keystroke.modifiers.shift => self.cursor = (self.cursor + 11) % 12,
-            "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % 12,
+            "left" | "up" => self.cursor = (self.cursor + CONTROL_COUNT - 1) % CONTROL_COUNT,
+            "tab" if e.keystroke.modifiers.shift => {
+                self.cursor = (self.cursor + CONTROL_COUNT - 1) % CONTROL_COUNT
+            }
+            "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % CONTROL_COUNT,
             "enter" | "space" => return self.choose(self.cursor, w, cx),
             _ => return,
         }
@@ -200,6 +218,7 @@ impl Launcher {
                         5 => "Claude Code projects and threads",
                         6 => "Files and artifacts in local session history",
                         7 => "Animate transitions",
+                        LOGIN => "Open at login",
                         _ => "",
                     },
                     label
@@ -237,7 +256,7 @@ impl Launcher {
                             .child("Settings"),
                     )
                     .child(button(
-                        11,
+                        AGENTS,
                         if self.prefs.agents {
                             "●  Agent search on   ⌘J"
                         } else {
@@ -245,7 +264,7 @@ impl Launcher {
                         },
                         self.prefs.agents,
                     ))
-                    .child(button(10, "Done   esc", false)),
+                    .child(button(DONE, "Done   esc", false)),
             )
             .child(div().text_color(dim).child("Show or hide Searchlight"))
             .child(
@@ -256,24 +275,35 @@ impl Launcher {
                 ),
             )
             .child(
-                div().flex().flex_col().gap_2().children(
-                    [
-                        ("Codex projects and threads", self.prefs.codex),
-                        ("Claude Code projects and threads", self.prefs.claude),
-                        (
-                            "Files and artifacts in local session history",
-                            self.prefs.files,
-                        ),
-                        ("Animate transitions", self.prefs.motion),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (label, on))| {
-                        row()
-                            .child(label)
-                            .child(button(i + 4, if on { "On" } else { "Off" }, on))
-                    }),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children(
+                        [
+                            ("Codex projects and threads", self.prefs.codex),
+                            ("Claude Code projects and threads", self.prefs.claude),
+                            (
+                                "Files and artifacts in local session history",
+                                self.prefs.files,
+                            ),
+                            ("Animate transitions", self.prefs.motion),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (label, on))| {
+                            row().child(label).child(button(
+                                i + 4,
+                                if on { "On" } else { "Off" },
+                                on,
+                            ))
+                        }),
+                    )
+                    .child(row().child("Open at login").child(button(
+                        LOGIN,
+                        self.login.label(),
+                        self.login == login::State::On,
+                    ))),
             )
             .child(
                 div()
@@ -306,11 +336,11 @@ impl Launcher {
                             .mt_1()
                             .flex()
                             .gap_2()
-                            .child(button(8, "Spotlight shortcuts ↗", false))
-                            .child(button(9, "Keyboard settings ↗", false)),
+                            .child(button(SPOTLIGHT_LINK, "Spotlight shortcuts ↗", false))
+                            .child(button(KEYBOARD_LINK, "Keyboard settings ↗", false)),
                     ),
             )
-            .child(div().text_color(dim).text_size(px(13.)).child(
+            .child(div().truncate().text_color(dim).text_size(px(13.)).child(
                 self.status.clone().unwrap_or_else(|| {
                     if self.shortcut {
                         "⌘ ,   Settings      ·      ⌘ R   Refresh index      ·      ⌘ Q   Quit"

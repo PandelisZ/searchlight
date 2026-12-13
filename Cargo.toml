@@ -1,6 +1,6 @@
 [package]
 name = "searchlight"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 
 [dependencies]
@@ -10,7 +10,8 @@ unicode-segmentation = "1"
 fuzzy-matcher = "0.3"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
-objc2-foundation = "0.3"
+objc2-foundation = { version = "0.3", features = ["objc2-core-services"] }
+objc2-service-management = { version = "0.3", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 global-hotkey = "0.7"
 anyhow = "1"
 async-channel = "2"
