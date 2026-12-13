@@ -4,7 +4,11 @@
 
 [![macOS CI](https://github.com/PandelisZ/searchlight/actions/workflows/ci.yml/badge.svg)](https://github.com/PandelisZ/searchlight/actions/workflows/ci.yml)
 
-A fast macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpui). Search applications, jump to local Codex threads, and open project folders in Claude Code.
+A macOS launcher built in Rust with [GPUI](https://github.com/zed-industries/gpui). Open recent apps, jump back into a Codex thread, or start a Claude Code session in a project folder.
+
+[Install with Homebrew](#install-with-homebrew) · [Screenshots](#screenshots) · [Benchmarks](#benchmarks) · [Set up shortcuts](#set-up-searchlight)
+
+![Searchlight showing recent applications first, with ChatGPT selected and agent search enabled](assets/screenshots/launcher.webp)
 
 ## Install with Homebrew
 
@@ -23,6 +27,37 @@ open -a Searchlight
 The app is ad-hoc signed and has no Apple Developer ID or notarization. macOS may block the downloaded build. You can build locally using the instructions below. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
 Press **⌥ Space** to show Searchlight, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
+
+## Screenshots
+
+Search for a project name to see related folders and conversations together. In Settings, choose a global shortcut and which sources to include. The Atlas projects and threads below are sample data.
+
+<a href="assets/screenshots/agents.webp"><img src="assets/screenshots/agents.webp" width="49%" alt="Searching for atlas returns a Codex project, two Claude projects and five Codex threads"></a>
+<a href="assets/screenshots/settings.webp"><img src="assets/screenshots/settings.webp" width="49%" alt="Settings with shortcut presets, Codex and Claude controls, animation preferences and Spotlight setup instructions"></a>
+
+## Benchmarks
+
+Across 10,000 searches, the median time to rank a query was **0.125 ms**. Searchlight builds and refreshes its index in the background. The first scan in a new process took **14.98 ms**, with a median of **1.524 ms** for subsequent full scans.
+
+Measured on an Apple M5 Pro running macOS 27.2.1 with the v0.2.2 release build. The local index held 342 entries across 45 apps, 44 Codex projects and folders, 229 Codex threads and 24 Claude folders.
+
+| Operation | Samples | Median | 95th percentile |
+|---|---:|---:|---:|
+| Rank a query in memory | 10,000 | 0.125 ms | 0.160 ms |
+| Scan applications | 40 | 0.094 ms | 0.154 ms |
+| Scan applications and Codex | 40 | 1.025 ms | 1.628 ms |
+| Scan applications and Claude | 40 | 0.467 ms | 0.735 ms |
+| Refresh the full index | 40 | 1.524 ms | 2.129 ms |
+| Read 45 cached app icons | 40 | 0.467 ms | 0.655 ms |
+| Export 45 native icons as PNGs | 20 | 34.784 ms | 39.620 ms |
+
+The [benchmark](src/catalog.rs) cycles through ten queries covering prefixes, fuzzy matches, filters and misses. It times ranking, scanning and icon work separately. Window startup, scheduling, rendering and app launches are excluded. System caches were left intact.
+
+To benchmark your own catalog, run this from the repository root. The test reads local app and project metadata and may populate Searchlight’s icon cache.
+
+```sh
+cargo test --release --locked local_search_latency -- --ignored --nocapture
+```
 
 ## Verify the download
 
@@ -70,7 +105,7 @@ Claude Code folders come from ~/.claude.json project keys and Claude Desktop ses
 4. Turn Codex, Claude Code or animation on or off as desired. Settings save locally in ~/Library/Application Support/Searchlight/settings.json. Tab and arrow keys select controls, Return activates them, and Escape returns to search.
 5. Optionally add the app to System Settings → General → Login Items & Extensions → Open at Login. Keep the app in a stable location if you do this.
 
-See [UX audit and release benchmarks](AUDIT.md).
+See the [UX audit](AUDIT.md) and [release benchmarks](#benchmarks).
 
 Clicking outside Searchlight dismisses the panel and clears the query. Up to five recent applications appear first when the query is empty. The list starts with running apps by launch time, tracks app switches in memory, and resets on quit.
 

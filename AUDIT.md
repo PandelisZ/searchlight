@@ -11,7 +11,9 @@ Reviewed the live launcher and settings on macOS on 13 December 2026.
 - The Spotlight link opened the specific shortcut sheet with Show Spotlight search selected as a listed command. No system shortcuts were modified. Keyboard settings provides a fallback.
 - GPUI accessibility labels were added to the input, results and controls. Full VoiceOver navigation and shortcut conflict handling across third-party apps still need user testing. Long titles truncate and the four shortcut presets do not offer arbitrary key recording.
 
-## Release benchmark
+## Original benchmark
+
+The table below records the initial UX review. See the [README benchmarks](README.md#benchmarks) for the v0.2.2 measurements and test environment.
 
 Run `cargo test --release local_search_latency -- --ignored --nocapture` to measure the current Mac. The test uses the live local catalog and may populate the icon cache. It measures synchronous work, excluding window startup, scheduling, GPU rendering and launching other apps.
 
