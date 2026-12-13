@@ -7,6 +7,7 @@ mod login;
 mod recent;
 mod settings;
 mod status;
+mod updates;
 use settings::Prefs;
 use status::Command;
 mod catalog;
@@ -60,6 +61,7 @@ struct Launcher {
     manager: Option<GlobalHotKeyManager>,
     panel: bool,
     login: login::State,
+    updater: Option<updates::Updater>,
     panel_focus: FocusHandle,
     cursor: usize,
     status: Option<String>,
@@ -462,7 +464,24 @@ impl Launcher {
         self.show_search(w, cx);
         self.other_field.update(cx, |f, cx| f.reset(w, cx));
         self.field.update(cx, |f, cx| f.reset(w, cx));
-        cx.hide();
+        if self
+            .updater
+            .as_ref()
+            .is_some_and(updates::Updater::in_progress)
+        {
+            // Hiding NSApplication here also hides the native update dialog.
+            glass::order_out(w);
+        } else {
+            cx.hide();
+        }
+    }
+    fn check_updates(&self, cx: &mut Context<Self>) {
+        if let Some(updater) = &self.updater {
+            cx.activate(true);
+            updater.check();
+        } else {
+            cx.open_url(updates::RELEASES);
+        }
     }
     fn launch(&mut self, i: usize, parent: bool, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(&id) = self.hits.get(i) {
@@ -1155,6 +1174,7 @@ fn main() {
                         manager,
                         panel: false,
                         login: login::State::Unavailable,
+                        updater: None,
                         panel_focus: cx.focus_handle(),
                         cursor: 0,
                         status: None,
@@ -1167,6 +1187,14 @@ fn main() {
         cx.spawn(async move |cx| {
             let _status_item = status_item;
             let handle = opening.await?;
+            // Start Sparkle after GPUI has opened the launcher. Its first
+            // scheduled check runs asynchronously on a later run-loop cycle.
+            cx.update(|cx| {
+                handle.update(cx, |view, _, cx| {
+                    view.updater = updates::Updater::start();
+                    cx.notify();
+                })
+            })?;
             if !hidden {
                 cx.update(|cx| cx.activate(true));
             }
@@ -1177,7 +1205,9 @@ fn main() {
                 }
                 cx.update(|cx| {
                     handle.update(cx, |view, w, cx| {
-                        if command == Command::Toggle && w.is_window_active() {
+                        if command == Command::CheckUpdates {
+                            view.check_updates(cx);
+                        } else if command == Command::Toggle && w.is_window_active() {
                             view.dismiss(w, cx)
                         } else {
                             cx.activate(true);

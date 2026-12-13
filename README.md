@@ -26,6 +26,15 @@ open -a Searchlight
 
 Starting with v0.6.1, Searchlight is signed with the Developer ID of L6 Software LTD and notarized by Apple. The notarization ticket is attached to the app. See [Releases](https://github.com/PandelisZ/searchlight/releases/latest) for the archive and SHA-256 checksum.
 
+### Keeping Searchlight up to date
+
+**On 0.6.1 or earlier?** Quit Searchlight and upgrade once with `brew upgrade --cask pandelisz/tap/searchlight`, or replace the app with the [latest download](https://github.com/PandelisZ/searchlight/releases/latest). Open Searchlight again.
+
+From 0.7.0, both installations check for stable releases daily and download verified updates in the background. Quit Searchlight to finish installing, or choose **Check for Updates…** in the menu bar to install and relaunch right away. To update manually, turn off **Automatic updates** in Settings (⌘,). **Check now** remains available.
+
+[Sparkle](https://sparkle-project.org/) verifies signatures on the [update feed](https://github.com/PandelisZ/searchlight/releases/latest/download/appcast.xml) and ZIP. Update checks contact GitHub and its download servers. Search queries, the local index and agent history stay on your Mac.
+
+
 Press **⌥ Space** to show Searchlight, **Tab** to see [running threads](#running-threads), **⌘F** to browse files, **⌘J** to toggle agent search, or **⌘,** for settings. Turning off agent search hides agent results immediately and stops indexing both sources on the next scan. Your individual source preferences are preserved across toggles and restarts.
 
 ## Screenshots
@@ -123,8 +132,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.6.1-arm64.zip.sha256
-gpg --verify Searchlight-0.6.1-arm64.zip.asc Searchlight-0.6.1-arm64.zip
+shasum -a 256 -c Searchlight-0.7.0-arm64.zip.sha256
+gpg --verify Searchlight-0.7.0-arm64.zip.asc Searchlight-0.7.0-arm64.zip
 ```
 
 After installation, run `spctl --assess --type execute --verbose=4 /Applications/Searchlight.app` to check that Gatekeeper accepts the app as `Notarized Developer ID`.
@@ -138,20 +147,22 @@ scripts/package.sh
 open target/dist/Searchlight.app
 ```
 
-For development use `cargo run --release --locked`. To sign with your own installed Developer ID, set `SIGNING_IDENTITY` when running the packaging script. For a distribution build, install a Developer ID Application certificate with its private key in Keychain. Set `APPLE_TEAM_ID` to the ten-character team ID and `APPLE_ID` to your developer account email. In Terminal run
+For development use `cargo run --release --locked`. The packaging script downloads a pinned Sparkle release, verifies its SHA-256 and caches it under `target/`. Cargo and ad-hoc builds skip automatic updates. Forks should set their own feed URL and public key in `Info.plist` and change the release URL in `scripts/appcast.py` before signing.
+
+For distribution, install Homebrew’s `openssl@3` and use the Sparkle signing key for the bundle identifier in Keychain. Keep a secure backup of this key for future releases. To sign the Mac app, install a Developer ID Application certificate with its private key in Keychain. Set `APPLE_TEAM_ID` to the ten-character team ID and `APPLE_ID` to your developer account email. In Terminal run
 
 ```sh
 xcrun notarytool store-credentials Searchlight --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID"
 APPLE_TEAM_ID="$APPLE_TEAM_ID" scripts/notarize.sh
 ```
 
-Enter the app-specific password at the secure prompt. The release script submits the signed ZIP to Apple, staples the ticket and verifies the repacked archive before updating `target/dist`. GitHub Actions checks published releases using the public `APPLE_TEAM_ID` repository variable. The signing key stays in the Mac keychain.
+Enter the app-specific password at the secure prompt. The release script submits the signed ZIP to Apple, staples the ticket and verifies the repacked archive before signing the final ZIP and `appcast.xml` with Sparkle. Publish both files from `target/dist` with the checksum and detached OpenPGP signature. GitHub Actions checks the public key, update signatures, Apple team and notarization on the published release. Private keys stay in the Mac keychain.
 
 ## Using Searchlight
 
 Option-Space toggles the panel. Type to filter, use ↑ and ↓ to select, Return or click to open, Escape to dismiss, Command-R to rescan and Command-Q to quit.
 
-Searchlight runs in the macOS menu bar and stays out of the Dock and ⌘Tab switcher. Click the magnifying glass with a star to **Show Searchlight**, open **Settings…** or **Quit Searchlight**. If another app owns your shortcut, use the menu to choose a new one in Settings.
+Searchlight runs in the macOS menu bar and stays out of the Dock and ⌘Tab switcher. Click the magnifying glass with a star to **Show Searchlight**, open **Settings…**, **Check for Updates…** or **Quit Searchlight**. If another app owns your shortcut, use the menu to choose a new one in Settings.
 
 With an empty query, Searchlight shows your five most recent apps first, followed by other running apps and then the rest of the catalog in alphabetical order. A dot marks each running app. Press Return to switch to it. Start typing to rank results by match quality. Clicking outside dismisses the panel and clears the query.
 

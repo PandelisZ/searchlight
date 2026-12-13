@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.7.0",
+    "notarized": true,
+    "date": "2026-12-13",
+    "title": "Keep Searchlight up to date",
+    "summary": "Searchlight checks daily for stable releases, downloads verified updates in the background and installs them when you quit.",
+    "changes": [
+      "Choose Check for Updates in the menu bar to install sooner, or turn off Automatic updates in Settings.",
+      "Coming from 0.6.1 or earlier? Upgrade once with Homebrew or download the new app to enable automatic updates.",
+      "The update feed and downloads are signed. Search queries, file names and agent history stay on your Mac."
+    ]
+  },
+  {
     "version": "0.6.1",
     "notarized": true,
     "date": "2026-12-13",

@@ -47,15 +47,25 @@ fn frost_mask() -> Retained<NSImage> {
     image
 }
 
-pub fn install(window: &Window) -> Artwork {
-    let mtm = MainThreadMarker::new().expect("AppKit requires the main thread");
+fn launcher_view(window: &Window) -> &NSView {
     let handle = HasWindowHandle::window_handle(window).expect("launcher window");
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
         unreachable!("Searchlight only runs on macOS")
     };
     // SAFETY: GPUI supplies a live NSView for this window. Access is confined
-    // to its main-thread creation callback. Its parent retains the backdrop.
-    let surface = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    // to GPUI main-thread callbacks. Its parent retains the backdrop.
+    unsafe { handle.ns_view.cast::<NSView>().as_ref() }
+}
+
+pub fn order_out(window: &Window) {
+    if let Some(panel) = launcher_view(window).window() {
+        panel.orderOut(None);
+    }
+}
+
+pub fn install(window: &Window) -> Artwork {
+    let mtm = MainThreadMarker::new().expect("AppKit requires the main thread");
+    let surface = launcher_view(window);
     let parent = surface
         .window()
         .and_then(|w| w.contentView())

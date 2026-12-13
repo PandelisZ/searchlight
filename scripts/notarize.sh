@@ -32,7 +32,9 @@ mkdir "$work/final"
 ditto -c -k --keepParent "$work/Searchlight.app" "$work/final/$name"
 scripts/verify-notarized.sh "$work/final/$name" "$version"
 (cd "$work/final" && shasum -a 256 "$name" > "$name.sha256")
+sparkle=$(scripts/sparkle.sh)
+python3 -B scripts/appcast.py "v$version" "$work/final" --sign-with "$sparkle/bin/sign_update"
 if [[ -e target/dist/Searchlight.app ]]; then
     mv target/dist/Searchlight.app "$work/previous.app"
 fi
-mv "$work/Searchlight.app" "$work/final/$name" "$work/final/$name.sha256" target/dist/
+mv "$work/Searchlight.app" "$work/final/appcast.xml" "$work/final/$name" "$work/final/$name.sha256" target/dist/

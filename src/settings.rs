@@ -100,7 +100,9 @@ const KEYS: [Binding; 4] = [
     Binding::ShiftCommand,
 ];
 const LOGIN: usize = 9;
-const SPOTLIGHT_LINK: usize = LOGIN + 1;
+const AUTOMATIC: usize = LOGIN + 1;
+const CHECK: usize = AUTOMATIC + 1;
+const SPOTLIGHT_LINK: usize = CHECK + 1;
 const KEYBOARD_LINK: usize = SPOTLIGHT_LINK + 1;
 const DONE: usize = KEYBOARD_LINK + 1;
 const AGENTS: usize = DONE + 1;
@@ -158,6 +160,27 @@ impl Launcher {
             LOGIN => {
                 self.status = Some(self.login.toggle());
                 cx.notify();
+                return;
+            }
+            AUTOMATIC => {
+                if let Some(updater) = &self.updater {
+                    updater.set_automatic(!updater.automatic());
+                    self.status = Some(
+                        if updater.automatic() {
+                            "Checks daily and installs verified updates when you quit."
+                        } else {
+                            "Automatic updates off. Use Check now to update manually."
+                        }
+                        .into(),
+                    );
+                } else {
+                    self.status = Some("Automatic updates require a signed release build.".into());
+                }
+                cx.notify();
+                return;
+            }
+            CHECK => {
+                self.check_updates(cx);
                 return;
             }
             SPOTLIGHT_LINK | KEYBOARD_LINK => {
@@ -333,6 +356,36 @@ impl Launcher {
                     }),
             )
             .child(
+                row()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_color(dim)
+                                    .child(concat!("Searchlight ", env!("CARGO_PKG_VERSION"))),
+                            )
+                            .child(button(
+                                CHECK,
+                                if self.updater.is_some() {
+                                    "Check now"
+                                } else {
+                                    "Releases ↗"
+                                },
+                                false,
+                            )),
+                    )
+                    .child(switch(
+                        AUTOMATIC,
+                        "Automatic updates",
+                        self.updater
+                            .as_ref()
+                            .is_some_and(updates::Updater::automatic),
+                    )),
+            )
+            .child(
                 div()
                     .rounded(px(12.))
                     .bg(t.subtle)
@@ -350,13 +403,10 @@ impl Launcher {
                             .text_color(dim)
                             .child("1. Open Keyboard → Keyboard Shortcuts → Spotlight."),
                     )
-                    .child(div().text_color(dim).child(
-                        "2. Turn off “Show Spotlight search” or assign it a different shortcut.",
-                    ))
                     .child(
-                        div()
-                            .text_color(dim)
-                            .child("3. Return here and select ⌘ Space above."),
+                        div().text_color(dim).child(
+                            "2. Disable “Show Spotlight search”, then select ⌘ Space above.",
+                        ),
                     )
                     .child(
                         div()

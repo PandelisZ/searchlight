@@ -13,12 +13,14 @@ pub enum Command {
     Toggle,
     Show,
     Settings,
+    CheckUpdates,
     Quit,
 }
 
-const ACTIONS: [(Command, &str, &str); 3] = [
+const ACTIONS: [(Command, &str, &str); 4] = [
     (Command::Show, "Show Searchlight", ""),
     (Command::Settings, "Settings…", ","),
+    (Command::CheckUpdates, "Check for Updates…", ""),
     (Command::Quit, "Quit Searchlight", "q"),
 ];
 

@@ -28,10 +28,10 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 cargo fmt --all -- --check
 cargo clippy --release --locked --all-targets -- -D warnings
 cargo test --release --locked
-scripts/package.sh
+DIST_DIR=target/smoke scripts/package.sh
 ```
 
-5. The package script produces an ad-hoc build for smoke testing. For a public release, use the Developer ID identity in Keychain and the validated Searchlight notary profile. Run the commands below from the repository root. Keep private keys and passwords out of the repository, logs and chat. If credentials or Apple verification fail, stop before publishing. Check the submission ID in the local notary report before retrying an interrupted submission.
+5. The package script produces an ad-hoc build for smoke testing. For a public release, use the Developer ID identity in Keychain and the validated Searchlight notary profile, Homebrew openssl@3 and the existing Sparkle key under the bundle ID in Keychain. Never generate a replacement key as part of a routine release. The notarization script signs the stapled ZIP and appcast. Finalize release copy before signing and keep the build number higher than the preceding release. Run the commands below from the repository root. Keep private keys and passwords out of the repository, logs and chat. If credentials or Apple verification fail, stop before publishing. Check the submission ID in the local notary report before retrying an interrupted submission.
 
 ```bash
 export APPLE_TEAM_ID="$(gh variable get APPLE_TEAM_ID --repo PandelisZ/searchlight)"
@@ -46,12 +46,13 @@ scripts/verify-notarized.sh "$archive" "$version"
 archive="target/dist/Searchlight-$version-arm64.zip"
 gpg --batch --armor --detach-sign --local-user "$(git config user.signingkey)" "$archive"
 "$skill_dir/scripts/check-package.sh" "$tag" target/dist
+python3 -B scripts/appcast.py "$tag" target/dist
 ```
 
 ## Publish and verify
 
 - Confirm the request authorizes publication. Review staged changes and `git diff --cached --check`. Sign the release commit and annotated tag. Ensure main contains the intended release commit and matches the packaged code. Push main and the tag atomically where allowed. Respect branch protections. Check macOS CI for that commit and stop on failures.
-- For a fresh release run `gh release create "$tag" --verify-tag --title "$title" --notes-file "target/$tag.md" "$archive" "$archive.asc" "$archive.sha256"`. Download the published files into an empty directory with `gh release download "$tag" --dir "$download_dir"`. Run `"$skill_dir/scripts/check-package.sh" "$tag" "$download_dir"` and compare the downloaded ZIP to the local one. Check the published archive with `scripts/verify-notarized.sh "$download_dir/Searchlight-$version-arm64.zip" "$version"` and check the Verify Mac distribution workflow. If verification fails, stop before distributing through Homebrew.
-- In a clean checkout of `PandelisZ/homebrew-tap`, fast-forward and update only the version and SHA-256 in `Casks/searchlight.rb` using the verified download. Check the cask URL resolves to that archive. Sign the commit and push. Verify the refreshed tap with `brew fetch --cask pandelisz/tap/searchlight` and confirm the version. Avoid changing the user’s installed app or trust settings without authorization.
+- For a fresh release run `gh release create "$tag" --verify-tag --title "$title" --notes-file "target/$tag.md" "$archive" "$archive.asc" "$archive.sha256" target/dist/appcast.xml`. Download the published files into an empty directory with `gh release download "$tag" --dir "$download_dir"`. Run `"$skill_dir/scripts/check-package.sh" "$tag" "$download_dir"` and compare the downloaded ZIP to the local one. Verify both Sparkle signatures with `python3 -B scripts/appcast.py "$tag" "$download_dir"`. Compare the downloaded appcast to the bytes served at `https://github.com/PandelisZ/searchlight/releases/latest/download/appcast.xml`. Check the published archive with `scripts/verify-notarized.sh "$download_dir/Searchlight-$version-arm64.zip" "$version"` and check the Verify Mac distribution workflow. If verification fails, stop before distributing through Homebrew.
+- In a clean checkout of `PandelisZ/homebrew-tap`, fast-forward and update only the version and SHA-256 in `Casks/searchlight.rb` using the verified download. Keep `auto_updates true`. Check the cask URL resolves to that archive. Sign the commit and push. Verify the refreshed tap with `brew fetch --cask pandelisz/tap/searchlight` and confirm the version. Avoid changing the user’s installed app or trust settings without authorization.
 - Watch the Product page workflow. Releases dispatch a build on main because the Pages environment accepts main only. Check the actual deployment, then verify `https://pandelisz.github.io/searchlight/changelog/#<id>`, `changelog/feed.xml`, and both home page downloads. For version entries the ID includes the v. If the site is stale after deployment, inspect the logs and the latest GitHub release before retrying a main build once with `gh workflow run pages.yml --ref main`.
 - After any interrupted mutation, inspect remote state before retrying. Report working links, test and verification results, signing limitations and any outstanding failures.
