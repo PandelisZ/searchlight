@@ -1,0 +1,366 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf};
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub enum Binding {
+    #[default]
+    Option,
+    Command,
+    Control,
+    ShiftCommand,
+}
+impl Binding {
+    fn hotkey(self) -> HotKey {
+        HotKey::new(
+            Some(match self {
+                Self::Option => Modifiers::ALT,
+                Self::Command => Modifiers::SUPER,
+                Self::Control => Modifiers::CONTROL,
+                Self::ShiftCommand => Modifiers::SHIFT | Modifiers::SUPER,
+            }),
+            Code::Space,
+        )
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Option => "⌥ Space",
+            Self::Command => "⌘ Space",
+            Self::Control => "⌃ Space",
+            Self::ShiftCommand => "⇧⌘ Space",
+        }
+    }
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub binding: Binding,
+    pub agents: bool,
+    pub codex: bool,
+    pub claude: bool,
+    pub motion: bool,
+}
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            binding: Binding::Option,
+            agents: true,
+            codex: true,
+            claude: true,
+            motion: true,
+        }
+    }
+}
+impl Prefs {
+    pub fn sources(self) -> Self {
+        Self {
+            codex: self.agents && self.codex,
+            claude: self.agents && self.claude,
+            ..self
+        }
+    }
+    fn path() -> PathBuf {
+        std::env::home_dir()
+            .unwrap()
+            .join("Library/Application Support/Searchlight/settings.json")
+    }
+    pub fn load() -> Self {
+        fs::read(Self::path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+    fn save(&self) -> std::io::Result<()> {
+        let file = Self::path();
+        fs::create_dir_all(file.parent().unwrap())?;
+        let tmp = file.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(tmp, file)
+    }
+    pub fn register(&self, m: &GlobalHotKeyManager) -> bool {
+        m.register(self.binding.hotkey()).is_ok()
+    }
+}
+const KEYS: [Binding; 4] = [
+    Binding::Option,
+    Binding::Command,
+    Binding::Control,
+    Binding::ShiftCommand,
+];
+const SPOTLIGHT: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Spotlight";
+const KEYBOARD: &str = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
+
+impl Launcher {
+    pub fn toggle_agents(&mut self, cx: &mut Context<Self>) {
+        let next = Prefs {
+            agents: !self.prefs.agents,
+            ..self.prefs
+        };
+        if next.save().is_err() {
+            self.error = Some("Could not save agent search preference".into());
+            self.status = self.error.clone();
+        } else {
+            self.prefs = next;
+            self.status = None;
+            self.refresh(cx);
+            self.index(cx);
+        }
+        cx.notify();
+    }
+    pub fn toggle_panel(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.panel = !self.panel;
+        self.status = None;
+        self.cursor = 0;
+        self.epoch += 1;
+        if self.panel {
+            w.focus(&self.panel_focus, cx)
+        } else {
+            w.focus(&self.field.focus_handle(cx), cx)
+        }
+        cx.notify()
+    }
+    fn choose(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = i;
+        if i == 10 {
+            return self.toggle_agents(cx);
+        }
+        let mut next = self.prefs;
+        match i {
+            0..=3 => next.binding = KEYS[i],
+            4 => next.codex = !next.codex,
+            5 => next.claude = !next.claude,
+            6 => next.motion = !next.motion,
+            7 | 8 => {
+                cx.open_url(if i == 7 { SPOTLIGHT } else { KEYBOARD });
+                return;
+            }
+            _ => return self.toggle_panel(w, cx),
+        }
+        let change = i < 4 && (!self.shortcut || next.binding != self.prefs.binding);
+        if change && !self.manager.as_ref().is_some_and(|m| next.register(m)) {
+            self.status = Some("Shortcut unavailable. Free it in macOS or choose another.".into());
+            cx.notify();
+            return;
+        }
+        if next.save().is_err() {
+            if change && let Some(m) = &self.manager {
+                let _ = m.unregister(next.binding.hotkey());
+            }
+            self.status = Some("Could not save preferences.".into());
+            cx.notify();
+            return;
+        }
+        if change {
+            if self.shortcut
+                && let Some(m) = &self.manager
+            {
+                let _ = m.unregister(self.prefs.binding.hotkey());
+            }
+            self.shortcut = true;
+        }
+        self.prefs = next;
+        self.status = Some("Settings saved".into());
+        if matches!(i, 4 | 5) {
+            self.index(cx)
+        }
+        cx.notify();
+    }
+    pub fn panel_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        match e.keystroke.key.as_str() {
+            "escape" => return self.toggle_panel(w, cx),
+            "left" | "up" => self.cursor = (self.cursor + 10) % 11,
+            "tab" if e.keystroke.modifiers.shift => self.cursor = (self.cursor + 10) % 11,
+            "right" | "down" | "tab" => self.cursor = (self.cursor + 1) % 11,
+            "enter" | "space" => return self.choose(self.cursor, w, cx),
+            _ => return,
+        }
+        cx.notify();
+    }
+    pub fn settings(&self, cx: &mut Context<Self>) -> Div {
+        let button = |i: usize, label: &'static str, active: bool| {
+            div()
+                .id(("setting", i))
+                .role(Role::Button)
+                .aria_label(SharedString::from(format!(
+                    "{} {}",
+                    match i {
+                        4 => "Codex projects and threads",
+                        5 => "Claude Code projects",
+                        6 => "Animate transitions",
+                        _ => "",
+                    },
+                    label
+                )))
+                .cursor_pointer()
+                .rounded(px(8.))
+                .px_3()
+                .py_1()
+                .text_size(px(14.))
+                .border_1()
+                .border_color(if i == self.cursor {
+                    rgba(0x91c8ffff)
+                } else {
+                    rgba(0xffffff20)
+                })
+                .bg(if active {
+                    rgba(0x245fb5bb)
+                } else {
+                    rgba(0xffffff0d)
+                })
+                .hover(|d| d.bg(rgba(0x5b94ee55)))
+                .child(label)
+                .on_click(cx.listener(move |this, _, w, cx| this.choose(i, w, cx)))
+        };
+        let row = || div().flex().items_center().justify_between().gap_2();
+        let dim = rgb(0xabb0bb);
+        div()
+            .track_focus(&self.panel_focus)
+            .size_full()
+            .px_6()
+            .py_4()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .text_size(px(14.))
+            .child(
+                row()
+                    .child(
+                        div()
+                            .text_size(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Settings"),
+                    )
+                    .child(button(
+                        10,
+                        if self.prefs.agents {
+                            "Agents on   ⌘J"
+                        } else {
+                            "Agents off   ⌘J"
+                        },
+                        self.prefs.agents,
+                    ))
+                    .child(button(9, "Done   esc", false)),
+            )
+            .child(div().text_color(dim).child("Show or hide Searchlight"))
+            .child(
+                div().flex().gap_2().children(
+                    KEYS.into_iter().enumerate().map(|(i, k)| {
+                        button(i, k.label(), self.shortcut && self.prefs.binding == k)
+                    }),
+                ),
+            )
+            .child(
+                div().flex().flex_col().gap_2().children(
+                    [
+                        ("Codex projects and threads", self.prefs.codex),
+                        ("Claude Code projects", self.prefs.claude),
+                        ("Animate transitions", self.prefs.motion),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (label, on))| {
+                        row()
+                            .child(label)
+                            .child(button(i + 4, if on { "On" } else { "Off" }, on))
+                    }),
+                ),
+            )
+            .child(
+                div()
+                    .rounded(px(12.))
+                    .bg(rgba(0x85ade111))
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Use ⌘ Space instead of Spotlight"),
+                    )
+                    .child(
+                        div()
+                            .text_color(dim)
+                            .child("1. Open Keyboard → Keyboard Shortcuts → Spotlight."),
+                    )
+                    .child(div().text_color(dim).child(
+                        "2. Turn off “Show Spotlight search” or assign it a different shortcut.",
+                    ))
+                    .child(
+                        div()
+                            .text_color(dim)
+                            .child("3. Return here and select ⌘ Space above."),
+                    )
+                    .child(
+                        div()
+                            .mt_1()
+                            .flex()
+                            .gap_2()
+                            .child(button(7, "Spotlight shortcuts ↗", false))
+                            .child(button(8, "Keyboard settings ↗", false)),
+                    ),
+            )
+            .child(div().text_color(dim).text_size(px(13.)).child(
+                self.status.clone().unwrap_or_else(|| {
+                    if self.shortcut {
+                        "⌘ ,   Settings      ·      ⌘ R   Refresh index      ·      ⌘ Q   Quit"
+                            .into()
+                    } else {
+                        "Shortcut unavailable. Choose another combination.".into()
+                    }
+                }),
+            ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEYS, Prefs};
+    #[test]
+    fn preferences_round_trip() {
+        for binding in KEYS {
+            let prefs = Prefs {
+                binding,
+                agents: false,
+                codex: false,
+                claude: true,
+                motion: false,
+            };
+            let restored: Prefs =
+                serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
+            assert!(
+                restored.binding == binding
+                    && !restored.agents
+                    && !restored.codex
+                    && restored.claude
+                    && !restored.motion
+            );
+        }
+    }
+    #[test]
+    fn legacy_preferences_enable_agents_and_preserve_sources() {
+        let prefs: Prefs = serde_json::from_str(r#"{"codex":false,"claude":true}"#).unwrap();
+        assert!(prefs.agents && !prefs.codex && prefs.claude);
+        let off = Prefs {
+            agents: false,
+            ..prefs
+        };
+        assert!(!off.sources().claude && !off.sources().codex);
+        assert!(
+            Prefs {
+                agents: true,
+                ..off
+            }
+            .sources()
+            .claude
+        );
+    }
+    #[test]
+    fn presets_are_distinct() {
+        let ids = KEYS
+            .map(|k| k.hotkey().id())
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(ids.len(), KEYS.len());
+    }
+}

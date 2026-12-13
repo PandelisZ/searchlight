@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
+cargo build --release --locked
+app=target/dist/Searchlight.app
+version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
+archive="Searchlight-$version-$(uname -m).zip"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp assets/Searchlight.icns LICENSE-GPUI "$app/Contents/Resources/"
+cp Info.plist "$app/Contents/"
+install -m 755 target/release/searchlight "$app/Contents/MacOS/searchlight"
+identity=${SIGNING_IDENTITY:--}
+options=(--force --options runtime --sign "$identity")
+if [[ $identity != - ]]; then options+=(--timestamp); fi
+codesign "${options[@]}" "$app"
+codesign --verify --strict --verbose "$app"
+cd target/dist
+ditto -c -k --keepParent Searchlight.app "$archive"
+shasum -a 256 "$archive" > "$archive.sha256"
