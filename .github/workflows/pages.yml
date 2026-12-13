@@ -1,0 +1,47 @@
+name: Product page
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'assets/screenshots/**'
+      - 'assets/social-preview.png'
+      - 'scripts/site.sh'
+      - '.github/workflows/pages.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: main
+      - name: Build and check the latest Mac download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh release view --json tagName,assets)
+          tag=$(jq -r .tagName <<< "$release")
+          scripts/site.sh "$tag"
+          jq -e --arg filename "Searchlight-${tag#v}-arm64.zip" 'any(.assets[]; .name == $filename)' <<< "$release"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/pages
+      - uses: actions/deploy-pages@v5
+        id: deployment
