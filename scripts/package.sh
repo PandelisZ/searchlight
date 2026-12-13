@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
+export RUSTFLAGS="${RUSTFLAGS:---remap-path-prefix=$HOME=/build}"
 cargo build --release --locked
 app=target/dist/Searchlight.app
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)
