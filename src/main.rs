@@ -657,13 +657,13 @@ fn progress(id: usize, color: Rgba, motion: bool) -> AnyElement {
 
 fn cap(s: &'static str, t: Theme) -> Div {
     div()
-        .rounded(px(5.))
+        .rounded(px(6.))
         .bg(t.subtle)
         .border_1()
         .border_color(t.line)
         .px(px(6.))
         .text_size(px(12.))
-        .text_color(t.ink)
+        .text_color(t.secondary)
         .child(s)
 }
 impl Render for Launcher {
@@ -672,7 +672,7 @@ impl Render for Launcher {
         let live = self.threads.is_some();
         let t = Theme::new();
         let rule = t.line;
-        let muted = t.secondary;
+        let muted = t.ink.opacity(0.74);
         let selected = self.hits.get(self.selected).map(|&id| &self.apps[id]);
         let selected_file = selected.and_then(|e| e.resource.as_deref());
         let app_actions = self.error.is_none()
@@ -721,13 +721,17 @@ impl Render for Launcher {
                                 .role(Role::Button)
                                 .aria_label("Searchlight settings")
                                 .cursor_pointer()
-                                .text_size(px(14.))
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_size(px(13.))
                                 .rounded(px(16.))
                                 .px_3()
                                 .py_1()
                                 .bg(t.subtle)
                                 .hover(|d| d.bg(t.hover))
-                                .child("Settings  ⌘,")
+                                .child("Settings")
+                                .child(div().text_color(muted).child("⌘,"))
                                 .on_click(cx.listener(|this, _, w, cx| this.toggle_panel(w, cx))),
                         ),
                 )
@@ -747,7 +751,7 @@ impl Render for Launcher {
                                 None => format!("Indexing contents…  ·  {count}"),
                             }
                         } else if self.running_count > 0 {
-                            format!("●  {} running    ·    {count} total", self.running_count)
+                            format!("{} running    ·    {count} total", self.running_count)
                         } else {
                             count.to_string()
                         }),
@@ -831,10 +835,10 @@ impl Render for Launcher {
                                                                 div()
                                                                     .absolute()
                                                                     .left(px(7.))
-                                                                    .top(px(21.))
-                                                                    .size(px(6.))
+                                                                    .top(px(21.5))
+                                                                    .size(px(5.))
                                                                     .rounded_full()
-                                                                    .bg(muted),
+                                                                    .bg(t.ink.opacity(0.56)),
                                                             )
                                                         })
                                                         .child(
@@ -858,6 +862,7 @@ impl Render for Launcher {
                                                                 .flex()
                                                                 .flex_col()
                                                                 .child(div().truncate()
+                                                                    .text_color(if active { t.ink } else { t.secondary })
                                                                     .text_size(px(16.))
                                                                     .line_height(px(20.))
                                                                     .child(app.name.clone()))
@@ -897,7 +902,7 @@ impl Render for Launcher {
                                                             d.child(
                                                                 div()
                                                                     .text_size(px(13.))
-                                                                    .text_color(muted)
+                                                                    .text_color(t.ink)
                                                                     .child(if reveal {
                                                                         "Reveal  ↵"
                                                                     } else if live {
