@@ -2,7 +2,6 @@ use crate::{
     Prefs,
     catalog::{self, Entry},
 };
-use notify::{RecursiveMode, Watcher};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -50,33 +49,6 @@ pub fn start(
         Duration::from_secs(30),
         catalog::app_roots(),
     )
-}
-
-fn watch(roots: &[PathBuf], tx: Weak<mpsc::Sender<Event>>) -> Option<notify::RecommendedWatcher> {
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        // Ignore writes inside bundles (installers may unpack thousands of files).
-        if let Ok(e) = event
-            && !e.need_rescan()
-            && !e.paths.is_empty()
-            && e.paths.iter().all(|path| {
-                path.ancestors().skip(1).any(|p| {
-                    p.extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
-                })
-            })
-        {
-            return;
-        }
-        if let Some(tx) = tx.upgrade() {
-            let _ = tx.send(Event::Apps);
-        }
-    })
-    .ok()?;
-    for root in roots {
-        // Opening the launcher and the periodic scan also cover missing roots.
-        let _ = watcher.watch(root, RecursiveMode::Recursive);
-    }
-    Some(watcher)
 }
 
 // Keep long history reads off the app worker. Only the latest requested
@@ -129,7 +101,6 @@ fn worker(
     std::thread::Builder::new()
         .name("searchlight-index".into())
         .spawn(move || {
-            let _watcher = watch(&roots, weak.clone());
             let history = history_worker(weak);
             let mut generation = 0;
             let mut waiting = false;
@@ -299,11 +270,11 @@ mod tests {
     }
 
     #[test]
-    fn detects_installs_renames_and_removals_without_agent_search() {
-        let root = std::env::temp_dir().join(format!("searchlight-watch-{}", std::process::id()));
+    fn checks_installs_renames_and_removals_on_open_without_agent_search() {
+        let root = std::env::temp_dir().join(format!("searchlight-apps-{}", std::process::id()));
         fs::create_dir_all(root.join("Tools/Agent Relay.app")).unwrap();
         fs::create_dir_all(root.join("Antigravity.app")).unwrap();
-        let (_requests, updates) = worker(
+        let (requests, updates) = worker(
             apps_only(),
             async_channel::bounded(1).0,
             Duration::from_secs(60),
@@ -312,14 +283,15 @@ mod tests {
         let old = wait_for(&updates, |rows| rows.len() == 2);
         assert_eq!(catalog::search(&old, "ray").len(), 2);
         let ray = root.join("Tools/Raycast.app");
-        let start = Instant::now();
         fs::create_dir(&ray).unwrap();
+        requests.check_apps();
         let new = wait_for(&updates, |rows| rows.len() == 3);
-        println!("Install to searchable {:?}", start.elapsed());
         assert_eq!(new[catalog::search(&new, "ray")[0]].path, ray);
         fs::rename(&ray, root.join("Renamed.app")).unwrap();
+        requests.check_apps();
         wait_for(&updates, |rows| rows.iter().any(|e| e.name == "Renamed"));
         fs::remove_dir(root.join("Renamed.app")).unwrap();
+        requests.check_apps();
         wait_for(&updates, |rows| rows.len() == 2);
         fs::remove_dir_all(root).unwrap();
     }

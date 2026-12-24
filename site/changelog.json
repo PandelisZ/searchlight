@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.7.1",
+    "notarized": true,
+    "date": "2026-12-24",
+    "title": "Lighter app discovery",
+    "summary": "Searchlight no longer subscribes to filesystem events in your Applications folders. When you open the launcher, you see cached results immediately while it checks for changes in the background.",
+    "changes": [
+      "Just installed, renamed or removed an app? Reopen the launcher or press `⌘R` to refresh. Searchlight also checks every 30 seconds, even while hidden.",
+      "The selected result stands out more clearly against softer labels, shortcut hints and running app indicators."
+    ]
+  },
+  {
     "version": "0.7.0",
     "notarized": true,
     "date": "2026-12-13",

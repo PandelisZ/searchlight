@@ -8,8 +8,8 @@
 <key>CFBundleIdentifier</key><string>dev.searchlight.launcher</string>
 <key>CFBundleName</key><string>Searchlight</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>15</string>
-<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>16</string>
+<key>CFBundleShortVersionString</key><string>0.7.1</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>SUFeedURL</key><string>https://github.com/PandelisZ/searchlight/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>nNgWg8X5UqPp8LQDjGQIyTSpNt/7FlkaafuY6bpLqYo=</string>

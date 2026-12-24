@@ -132,8 +132,8 @@ RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo test --release --locked local
 The ZIP has a detached OpenPGP signature from the maintainer. Verify the signing key fingerprint `1A19696C8E36DD255436C9258F74F81E4A18C01A` against the [maintainer’s public GitHub keys](https://github.com/PandelisZ.gpg). With the verified key in your GPG keyring, download the ZIP, checksum and signature into the same folder and run
 
 ```sh
-shasum -a 256 -c Searchlight-0.7.0-arm64.zip.sha256
-gpg --verify Searchlight-0.7.0-arm64.zip.asc Searchlight-0.7.0-arm64.zip
+shasum -a 256 -c Searchlight-0.7.1-arm64.zip.sha256
+gpg --verify Searchlight-0.7.1-arm64.zip.asc Searchlight-0.7.1-arm64.zip
 ```
 
 After installation, run `spctl --assess --type execute --verbose=4 /Applications/Searchlight.app` to check that Gatekeeper accepts the app as `Notarized Developer ID`.
@@ -170,7 +170,7 @@ Searchlight tracks app switches in memory. On startup it uses the frontmost app 
 
 Use ⌥⌫ to delete the previous word and ⌘⌫ to delete back to the start. With the cursor at the end, ⌘⌫ clears the search. Move by word with ⌥← or ⌥→, or jump to either end with ⌘← or ⌘→. Hold Shift to extend the selection. Double-click a word to select it or triple-click to select the whole query. Use ⌘Z to undo and ⇧⌘Z to redo.
 
-Searchlight watches `/Applications` and `~/Applications` for installs, renames and removals, even when hidden. Opening the panel immediately uses the in-memory results and checks both folders again in the background. App discovery runs independently of agent history. A 30-second scan catches missed changes. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
+When you open the launcher, Searchlight shows cached results immediately and checks `/Applications` and `~/Applications` in the background for installs, renames and removals. It also checks every 30 seconds, even while hidden. App discovery runs independently of agent history and uses no filesystem event subscriptions. Press ⌘R to request an immediate background refresh. It skips hidden folders and stops at each application bundle. Search runs in memory. Native icons are cached in ~/Library/Caches/dev.searchlight.launcher and can be cleared while the launcher is closed.
 
 Run `cargo test` to check ranking and discovery. The text editor in src/input.rs is adapted from the GPUI input example under LICENSE-GPUI.
 
